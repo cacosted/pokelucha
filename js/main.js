@@ -472,6 +472,7 @@ function processFx() {
     else if (f.k === 'vine') vine(f.from, f.to);
     else if (f.k === 'trail') burst(f.x, f.y, f.z, f.color, 2, 1, 1, 0.14, 0.35, 0);
     else if (f.k === 'poof') burst(f.x, f.y, f.z, '#7ff3e8', 10, 3, 2, 0.1, 0.5);
+    else if (f.k === 'splash') { burst(f.x, -1.0, f.z, '#bfe8ff', 14, 3, 5, 0.16, 0.6); burst(f.x, -1.0, f.z, '#ffffff', 6, 2, 3, 0.12, 0.5); }
     else if (f.k === 'banner') { if (mode !== 'menu') { banner(f.text, f.cls, f.sub); if (f.cls === 'win') { slowmo = 1.1; shake = Math.max(shake, 0.5); } } }
     else if (f.k === 'toast') toast(f.text);
     else if (f.k === 'arena') { ensureArena(); if (G.M && G.M.ph === 'lobby') for (const e of localEnts()) respawn(e); }
@@ -495,6 +496,13 @@ function transitions() {
     const p = prevState.get(e.id) || { dz: false, out: e.out, ct: false, sa: e.sa };
     const dz = e.dizzy > 0, ct = e.caught > 0;
     if (dz && !p.dz && !e.out) { sfx('dizzy'); popup(e.x, e.y + 2.2, e.z, '¡Mareado!', 'dz'); }
+    if (ct && !p.ct && !e.out) {
+      burst(e.x, e.y + 0.9, e.z, '#2fd6c9', 22, 5, 4, 0.16, 0.7);
+      burst(e.x, e.y + 0.9, e.z, '#ffc83a', 10, 3, 3, 0.12, 0.6);
+      ring(e.x, e.y + 0.5, e.z, 3, '#2fd6c9');
+      shake = Math.max(shake, 0.5);
+    }
+    if (!ct && p.ct && !e.out) { burst(e.x, e.y + 0.9, e.z, '#2fd6c9', 16, 6, 5, 0.14, 0.6); sfx('orb'); }
     if (!e.local && e.sa !== p.sa && !e.out) G.fx.push({ k: 'special', id: e.id, ty: CREATURES[e.cr].type });
     if (e.out && !p.out && !e.spec) {
       const lava = a.hazard === 'lava';
@@ -550,7 +558,8 @@ function syncEnts(dt, t) {
     // inclinación
     let tx = Math.min(0.35, sp * 0.035), tz = Math.sin(P.walk) * 0.06 * Math.min(1, sp / 4);
     if (e.dizzy > 0) { tx = carried ? -1.5 : -1.3; tz = Math.sin(t * 4) * 0.25; }
-    if (e.kick > 0) tx = -0.7;
+    if (e.swim) tx = 1.05;
+    else if (e.kick > 0) tx = -0.7;
     else if (e.punchAnim > 0) tx += 0.35;
     if (!e.onGround && e.dizzy > 0 && !carried && e.vy > 1) tz += t * 12;
     P.tilt.rotation.x += (tx - P.tilt.rotation.x) * Math.min(1, dt * 12);
@@ -560,7 +569,13 @@ function syncEnts(dt, t) {
     const sc = e.caught > 0 ? 0.42 : 1;
     P.tilt.scale.setScalar(P.tilt.scale.x + (sc - P.tilt.scale.x) * Math.min(1, dt * 10));
     P.tilt.position.y = e.caught > 0 ? 0.55 : 0;
-    if (e.caught > 0) P.orb.rotation.x += sp * dt;
+    if (e.caught > 0) {
+      // el orbe rueda, brilla y se sacude como si quisiera escaparse
+      P.orb.rotation.x += sp * dt;
+      const ph = (t + e.x * 0.3) % 1.1;
+      P.orb.rotation.z = ph < 0.35 ? Math.sin(ph * 40) * 0.35 * (1 - ph / 0.35) : 0;
+      P.orb.scale.setScalar(1 + Math.sin(t * 6) * 0.04);
+    }
     P.body.position.y = e.onGround ? Math.abs(Math.sin(P.walk)) * 0.07 : 0;
     // pies
     P.feet.forEach((f, i) => {
@@ -577,11 +592,16 @@ function syncEnts(dt, t) {
       else if (e.punchAnim > 0 && (e.arm === i)) { x = s * 0.22; y = 1.0; z = 1.0; }
       else if (!e.onGround) { y = 1.1; x = s * 0.62; }
       if (e.dizzy > 0) { y = 0.8 + Math.sin(t * 6 + i) * 0.15; }
+      if (e.swim) { x = s * 0.6; y = 0.75 + Math.sin(t * 9 + i * Math.PI) * 0.2; z = 0.3 + Math.cos(t * 9 + i * Math.PI) * 0.45; }
       h.position.x += (x - h.position.x) * Math.min(1, dt * 22);
       h.position.y += (y - h.position.y) * Math.min(1, dt * 22);
       h.position.z += (z - h.position.z) * Math.min(1, dt * 22);
     });
     P.head.rotation.z = Math.sin(t * 2 + e.x) * 0.05;
+    if (e.swim) {
+      P.feet.forEach((f, i) => { f.position.z = -0.1 + Math.sin(t * 12 + i * Math.PI) * 0.2; f.position.y = 0.15; });
+      if (Math.random() < 0.25) burst(e.x + (Math.random() - 0.5), -1.05, e.z + (Math.random() - 0.5), '#e6f7ff', 1, 0.6, 0.6, 0.12, 0.5, 2);
+    }
     P.stars.visible = e.dizzy > 0;
     if (e.dizzy > 0) { P.stars.rotation.y += dt * 4; P.stars.position.y = 1.9; }
     // orbe en la mano
@@ -809,7 +829,7 @@ function updateHUD(dt) {
   $('meters').innerHTML = localEnts().filter(e => !e.bot).map(e => {
     const cr = CREATURES[e.cr];
     const spc = Math.round(100 * (1 - Math.min(1, e.spCd / 4.5)));
-    const state = e.out ? (e.spec ? 'espectador' : 'fuera') : e.caught > 0 ? '¡atrapado!' : e.dizzy > 0 ? '¡machaca botones!' : cr.name;
+    const state = e.out ? (e.spec ? 'espectador' : 'fuera') : e.caught > 0 ? '¡atrapado!' : e.dizzy > 0 ? '¡machaca botones!' : e.swim ? '¡nada y salta!' : cr.name;
     return `<div class="meter ${e.dizzy > 0 ? 'dz' : ''}" style="border-color:${colOf(e)}"><div class="mt"><span>${esc(e.name)}</span><span>${esc(state)}</span></div>
       <div class="bar"><s class="${e.st < 35 ? 'low' : ''}" style="width:${Math.max(0, Math.min(100, e.st))}%"></s></div><div class="sp" title="Especial"><s style="width:${spc}%"></s></div></div>`;
   }).join('');

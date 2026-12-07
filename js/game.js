@@ -3,6 +3,7 @@ import { CREATURES, ARENAS, groundAt, typeMult, RULES, BOT_NAMES, DIFFICULTY } f
 import { sfx } from './audio.js';
 
 const SPEED = 6.4, ACC_G = 48, ACC_A = 14, GRAV = 24, JUMP = 8.4, RAD = 0.5;
+const SWIM_Y = -1.1, SWIM_DRAIN = 14; // nadar gasta el aguante: con la barra llena dura unos 7 s
 const now = () => performance.now() / 1000;
 const r2 = v => Math.round(v * 100) / 100;
 const r1 = v => Math.round(v * 10) / 10;
@@ -165,7 +166,24 @@ function release(e, throwIt) {
   if (h.startsWith('orb:')) {
     if (!throwIt) return;
     const [hx, hy, hz] = handPos(e);
-    G.projs.push({ id: h.slice(4) + '-' + G.deviceId, by: e.id, x: hx, y: hy, z: hz, vx: fx * 17 + e.vx * 0.4, vy: 2, vz: fz * 17 + e.vz * 0.4, life: 2.5, bounced: false });
+    // Ayuda de puntería: apunta al rival más cercano dentro de un cono delante (prefiere a los mareados).
+    let best = null, bs = -1;
+    for (const o of targetsOf(e)) {
+      const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+      if (d < 0.5 || d > 12) continue;
+      const dot = (dx * fx + dz * fz) / d;
+      if (dot < 0.75) continue;
+      const sc = dot * 2 - d / 12 + (o.dizzy > 0 && o.caught <= 0 ? 1.5 : 0);
+      if (sc > bs) { bs = sc; best = o; }
+    }
+    const SPD = 17;
+    let vx = fx * SPD, vz = fz * SPD, vy = 2;
+    if (best) {
+      const dx = best.x - hx, dz = best.z - hz, d = Math.hypot(dx, dz) || 1, t = d / SPD;
+      vx = dx / d * SPD; vz = dz / d * SPD;
+      vy = Math.max(-4, Math.min(6, (best.y + 0.7 - hy + 9 * t * t) / t));
+    }
+    G.projs.push({ id: h.slice(4) + '-' + G.deviceId, by: e.id, x: hx, y: hy, z: hz, vx, vy, vz, life: 2.5, bounced: false });
     sfx('throw');
     return;
   }
@@ -235,7 +253,7 @@ function slamImpact(e) {
 export function stepEnt(e, inp, dt) {
   const cr = CREATURES[e.cr];
   const edge = k => inp[k] && !e.prev[k];
-  for (const k of ['punchCd', 'spCd', 'stun', 'kbT', 'phase', 'kick', 'spT', 'ghostBuff', 'punchAnim']) if (e[k] > 0) e[k] = Math.max(0, e[k] - dt);
+  for (const k of ['punchCd', 'spCd', 'stun', 'kbT', 'phase', 'kick', 'spT', 'ghostBuff', 'punchAnim', 'climbT']) if (e[k] > 0) e[k] = Math.max(0, e[k] - dt);
 
   if (e.out) {
     e.prev = inp;
@@ -262,6 +280,8 @@ export function stepEnt(e, inp, dt) {
   }
   const canAct = e.dizzy <= 0 && e.stun <= 0 && e.caught <= 0;
 
+  if (e.swim) { stepSwim(e, inp, dt, edge); e.prev = inp; return; }
+
   // movimiento
   let tx = 0, tz = 0;
   if (canAct && e.spT <= 0) { tx = inp.mx; tz = inp.mz; }
@@ -269,6 +289,7 @@ export function stepEnt(e, inp, dt) {
   if (holder && !carried) spd *= 0.35;
   let acc = e.onGround ? ACC_G : ACC_A;
   if (e.kbT > 0) acc *= 0.25;
+  if (e.climbT > 0) acc = 0; // el salto para salir del agua no se frena en el aire
   if (e.caught > 0) acc = e.onGround ? 1.2 : 0;
   if (e.dizzy > 0) acc = e.onGround ? 10 : 0;
   const dvx = tx * spd - e.vx, dvz = tz * spd - e.vz, dl = Math.hypot(dvx, dvz), mx = acc * dt;
@@ -313,7 +334,7 @@ export function stepEnt(e, inp, dt) {
   }
 
   // gravedad e integración
-  const prevY = e.y;
+  const prevY = e.y, px = e.x, pz = e.z;
   const grav = typeOf(e) === 'fantasma' ? GRAV * 0.82 : GRAV;
   e.vy -= grav * dt;
   e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
@@ -328,6 +349,15 @@ export function stepEnt(e, inp, dt) {
     e.onGround = false;
   }
   if (e.caught > 0 && e.onGround) { e.vx *= Math.pow(0.6, dt); e.vz *= Math.pow(0.6, dt); }
+  // las plataformas tienen paredes: por debajo del borde no se puede atravesar
+  if (g !== null && e.y < g - 0.45 && e.climbT <= 0 && groundAt(arena(), px, pz, G.scale) === null) {
+    e.x = px; e.z = pz; e.vx *= -0.2; e.vz *= -0.2; e.onGround = false;
+  }
+  // al caer al agua se nada mientras quede aguante; mareado o atrapado, te hundes
+  if (!e.swim && !e.drown && arena().hazard === 'agua' && e.y <= SWIM_Y && groundAt(arena(), e.x, e.z, G.scale) === null) {
+    if (e.dizzy > 0 || e.caught > 0 || e.st < 1) e.drown = true;
+    else { enterSwim(e); e.prev = inp; return; }
+  }
 
   // pilares
   const s = G.scale;
@@ -360,8 +390,71 @@ export function stepEnt(e, inp, dt) {
   e.prev = inp;
 }
 
+function enterSwim(e) {
+  e.swim = true; e.y = SWIM_Y; e.vy = 0; e.vx *= 0.3; e.vz *= 0.3;
+  e.onGround = false; e.slam = false; e.spT = 0;
+  if (e.hold) dropHold(e);
+  emit('splash', { x: e.x, z: e.z });
+  sfx('splash');
+}
+
+function stepSwim(e, inp, dt, edge) {
+  const cr = CREATURES[e.cr];
+  e.st -= SWIM_DRAIN * dt; e.regenT = 1.5;
+  if (e.dizzy > 0 || e.caught > 0 || e.st <= 0) {
+    e.st = Math.max(0, e.st); e.swim = false; e.drown = true; e.vy = -2;
+    emit('popup', { x: e.x, y: e.y + 2.2, z: e.z, text: '¡Glu, glu!', cls: 'meh' });
+    return;
+  }
+  const control = e.stun <= 0;
+  const tx = control ? inp.mx : 0, tz = control ? inp.mz : 0;
+  const spd = 2.8 * cr.speed, k = Math.min(1, dt * 4);
+  e.vx += (tx * spd - e.vx) * k; e.vz += (tz * spd - e.vz) * k;
+  if (tx || tz) {
+    let da = Math.atan2(tx, tz) - e.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
+    e.yaw += da * Math.min(1, dt * 8);
+  }
+  const nx = e.x + e.vx * dt, nz = e.z + e.vz * dt;
+  if (groundAt(arena(), nx, nz, G.scale) === null) { e.x = nx; e.z = nz; } else { e.vx = 0; e.vz = 0; }
+  e.y = SWIM_Y; e.vy = 0; e.onGround = false;
+  // saltar cerca de la orilla: trepar de vuelta
+  if (control && edge('jump')) {
+    const [fx, fz] = fwd(e);
+    let best = null, bs = 99;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+      for (const d of [0.4, 0.7, 1.0, 1.3, 1.6, 1.9]) {
+        if (groundAt(arena(), e.x + dx * d, e.z + dz * d, G.scale) !== null) {
+          const sc = d - (dx * fx + dz * fz) * 0.4;
+          if (sc < bs) { bs = sc; best = [dx, dz, d]; }
+          break;
+        }
+      }
+    }
+    if (best) {
+      // el salto cae ~0,7 m dentro de la orilla (tarda ~0,75 s en volver a la altura del suelo)
+      const h = (best[2] + 0.7) / 0.75;
+      e.swim = false; e.climbT = 0.8; e.vy = 10.5; e.vx = best[0] * h; e.vz = best[1] * h;
+      e.yaw = Math.atan2(best[0], best[1]);
+      sfx('jump'); emit('splash', { x: e.x, z: e.z });
+    }
+  }
+}
+
+export function nearestShore(e) {
+  let best = null, bd = 99;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+    for (let d = 0.5; d < 12 && d < bd; d += 0.5) {
+      if (groundAt(arena(), e.x + dx * d, e.z + dz * d, G.scale) !== null) { bd = d; best = [dx, dz]; break; }
+    }
+  }
+  return best ? { dx: best[0], dz: best[1], d: bd } : null;
+}
+
 function setOut(e) {
   e.out = true; e.respawnT = 1.6; e.vx = e.vy = e.vz = 0;
+  e.swim = false; e.drown = false; e.climbT = 0;
   e.dizzy = 0; e.caught = 0; e.stun = 0; e.phase = 0; e.slam = false;
   if (e.hold) dropHold(e);
 }
@@ -374,6 +467,7 @@ export function respawn(e, idx) {
   e.vx = e.vy = e.vz = 0; e.yaw = Math.atan2(-sp[0], -sp[1]);
   e.out = false; e.spec = false; e.st = 100; e.dizzy = 0; e.stun = 0; e.caught = 0; e.phase = 0; e.hold = null;
   e.kbT = 0; e.spT = 0; e.slam = false; e.spCd = 0; e.punchCd = 0;
+  e.swim = false; e.drown = false; e.climbT = 0;
   e.rx = e.x; e.ry = e.y; e.rz = e.z; e.ryaw = e.yaw;
 }
 
@@ -386,11 +480,14 @@ function stepProjs(dt) {
     for (const o of G.ents.values()) {
       if (o.id === p.by || o.out || o.spec || o.phase > 0) continue;
       const d = Math.hypot(o.x - p.x, (o.y + 0.8 - p.y) * 0.8, o.z - p.z);
-      if (d < 1.1) {
+      if (d < 1.3) {
         const att = G.ents.get(p.by) || { id: p.by, cr: 0 };
         const n = Math.hypot(p.vx, p.vz) || 1;
         if (o.dizzy > 0 && o.caught <= 0) sendHit(att, o, { d: 0, k: [0, 2, 0], kind: 'capture' });
-        else sendHit(att, o, { d: 10, k: [p.vx / n * 5, 3, p.vz / n * 5], kind: 'orb' });
+        else {
+          sendHit(att, o, { d: 10, k: [p.vx / n * 5, 3, p.vz / n * 5], kind: 'orb' });
+          if (o.caught <= 0) emit('popup', { x: o.x, y: o.y + 2.4, z: o.z, text: '¡Resiste! Márealo antes', cls: 'meh' });
+        }
         p.life = 0;
         break;
       }
@@ -417,6 +514,11 @@ function botInput(e, dt) {
   if (!e.ai || e.ai.df !== df) e.ai = { t: 0, tgt: null, df, skill: D.skill[0] + Math.random() * (D.skill[1] - D.skill[0]), careless: false };
   const ai = e.ai;
   if (e.dizzy > 0 || e.caught > 0) { inp.punch = Math.random() < D.mash && !e.prev.punch; return inp; }
+  if (e.swim) {
+    const sh = nearestShore(e);
+    if (sh) { inp.mx = sh.dx * D.move; inp.mz = sh.dz * D.move; if (sh.d < 1.5 && !e.prev.jump) inp.jump = true; }
+    return inp;
+  }
   ai.t -= dt;
   let tgt = ai.tgt && G.ents.get(ai.tgt);
   if (!tgt || tgt.out || tgt.spec || ai.t <= 0) {
@@ -703,7 +805,7 @@ export function onPhase(M) {
 function flags(e) {
   return (e.dizzy > 0 ? 1 : 0) | (e.out ? 2 : 0) | (e.phase > 0 ? 4 : 0) | (e.caught > 0 ? 8 : 0) |
     (e.stun > 0 ? 16 : 0) | (e.onGround ? 32 : 0) | (e.kick > 0 ? 64 : 0) | (e.spec ? 128 : 0) |
-    (e.slam ? 256 : 0) | (e.spT > 0 ? 512 : 0);
+    (e.slam ? 256 : 0) | (e.spT > 0 ? 512 : 0) | (e.swim ? 1024 : 0);
 }
 
 export function serialize() {
@@ -749,7 +851,7 @@ export function ingest(peers, dt) {
         const f = a[13] | 0;
         e.dizzy = f & 1 ? 1 : 0; e.out = !!(f & 2); e.phase = f & 4 ? 1 : 0; e.caught = f & 8 ? 1 : 0;
         e.stun = f & 16 ? 1 : 0; e.onGround = !!(f & 32); e.kick = f & 64 ? 1 : 0; e.spec = !!(f & 128);
-        e.slam = !!(f & 256); e.spT = f & 512 ? 1 : 0;
+        e.slam = !!(f & 256); e.spT = f & 512 ? 1 : 0; e.swim = !!(f & 1024);
         e.hold = typeof a[14] === 'string' ? a[14] : null;
         if (a[15] !== e.pa) { if (e.nt) e.arm ^= 1; e.pa = a[15]; e.punchAnim = e.nt ? 0.25 : 0; }
         e.sa = a[16]; e.bot = !!a[17]; e.dev = pr.d;

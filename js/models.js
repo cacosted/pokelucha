@@ -149,7 +149,7 @@ export function buildCreature(crIndex, variant) {
   root.add(stars);
   parts.stars = stars;
 
-  const orb = buildOrb(0.85, 0.55); orb.visible = false; orb.position.y = 0.85; root.add(orb);
+  const orb = buildOrb(0.95, 0.78); orb.visible = false; orb.position.y = 0.85; root.add(orb);
   parts.orb = orb;
   parts.ghost = ghost;
   parts.cr = crIndex; parts.va = variant;
