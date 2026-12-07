@@ -1,5 +1,5 @@
 /* global THREE */
-import { CREATURES, ARENAS, TYPES, SLOT_COLORS, RULES, DIFFICULTY } from './data.js';
+import { CREATURES, ARENAS, TYPES, SLOT_COLORS, RULES, DIFFICULTY, statPips } from './data.js';
 import { G, arena, newMatch, makeEnt, localEnts, allEnts, respawn, setBots, canStart, startMatch, onPhase, tick, serialize, ingest, hazardEvents, winsNeeded } from './game.js';
 import { buildCreature, buildOrb, buildArena } from './models.js';
 import { initInput, readControl, endFrame, touch, connectedPads, anyPadButton, CONTROL_LABELS } from './input.js';
@@ -95,6 +95,22 @@ function controlOptions() {
   if (isTouch) o.unshift('touch');
   return o;
 }
+let activeSlot = 0;
+function pips(n) { return '<span class="pips5">' + [1, 2, 3, 4, 5].map(k => `<i class="${k <= n ? 'on' : ''}"></i>`).join('') + '</span>'; }
+function ficha(cr, va) {
+  const ty = TYPES[cr.type], st = statPips(cr);
+  return `<div class="ficha" style="--t:${ty.color}">
+    <div class="fHead"><b>${esc(cr.name)}</b><span class="badge" style="--t:${ty.color}">${ty.name}</span>${va ? '<span class="badge" style="--t:#8a6cff">Rara</span>' : ''}</div>
+    <p>${esc(cr.blurb)}</p>
+    <div class="stats">
+      <span>Velocidad</span>${pips(st.speed)}
+      <span>Peso</span>${pips(st.weight)}
+      <span>Alcance del especial</span>${pips(st.reach)}
+    </div>
+    <p class="fNote">Más peso: te empujan y te lanzan menos lejos.</p>
+    <div class="fSp"><b>Especial: ${esc(cr.special)}</b><p>${esc(cr.long || cr.specialDesc)}</p><p class="fTip">Consejo: ${esc(cr.tip || '')}</p></div>
+  </div>`;
+}
 function renderSlots() {
   $('slots').innerHTML = slots.map((s, i) => {
     const cr = CREATURES[s.cr], ty = TYPES[cr.type];
@@ -107,7 +123,7 @@ function renderSlots() {
       </div>
       <div class="crs">${CREATURES.map((c, j) => `<button class="cr ${j === s.cr ? 'on' : ''}" data-cr="${i}:${j}" style="--t:${TYPES[c.type].color}">${esc(c.name)}<i>${TYPES[c.type].name}</i></button>`).join('')}</div>
       <div class="var"><button data-va="${i}:0" class="${s.va ? '' : 'on'}">Colores normales</button><button data-va="${i}:1" class="${s.va ? 'on' : ''}">Variante rara</button></div>
-      <p class="crInfo"><span class="badge" style="--t:${ty.color}">${ty.name}</span>${esc(cr.blurb)} <b>${esc(cr.special)}:</b> ${esc(cr.specialDesc)}</p>
+      ${i === activeSlot ? ficha(cr, s.va) : `<p class="crInfo"><span class="badge" style="--t:${ty.color}">${ty.name}</span><b>${esc(cr.special)}:</b> ${esc(cr.specialDesc)}</p>`}
     </div>`;
   }).join('');
   $('btnAddSlot').disabled = slots.length >= 4;
@@ -116,12 +132,18 @@ $('slots').addEventListener('input', e => {
   const i = +e.target.dataset.i;
   if (!isNaN(i) && slots[i]) { slots[i].name = e.target.value.slice(0, 12); saveSlots(); syncSlotEnts(); }
 });
+$('slots').addEventListener('focusin', e => {
+  const i = +(e.target.dataset.i ?? NaN);
+  if (!isNaN(i) && i !== activeSlot) { activeSlot = i; renderSlots(); document.getElementById('slotName' + i)?.focus(); }
+});
 $('slots').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  const si = b.dataset.cr || b.dataset.va || b.dataset.ctrl;
+  if (si !== undefined) activeSlot = +String(si).split(':')[0];
   unlockAudio();
   if (b.dataset.cr) { const [i, j] = b.dataset.cr.split(':').map(Number); slots[i].cr = j; sfx('grab'); }
   else if (b.dataset.va) { const [i, v] = b.dataset.va.split(':').map(Number); slots[i].va = v; }
-  else if (b.dataset.rm) { slots.splice(+b.dataset.rm, 1); }
+  else if (b.dataset.rm) { slots.splice(+b.dataset.rm, 1); activeSlot = 0; }
   else if (b.dataset.ctrl) {
     const i = +b.dataset.ctrl, opts = controlOptions();
     let k = opts.indexOf(slots[i].ctrl);
@@ -515,7 +537,9 @@ function transitions() {
         feed(att && att !== e ? `${att.name} mandó a ${e.name} ${where}` : `${e.name} se cayó ${where}`);
       }
     }
-    prevState.set(e.id, { dz, out: e.out, ct, sa: e.sa });
+    const full = (e.charge || 0) >= 100 && !e.out;
+    if (full && p.full === false && e.local && !e.bot && mode !== 'menu') { popup(e.x, e.y + 2.6, e.z, '¡Especial listo!', 'good'); sfx('super'); }
+    prevState.set(e.id, { dz, out: e.out, ct, sa: e.sa, full });
   }
   for (const id of prevState.keys()) if (!G.ents.has(id)) prevState.delete(id);
 }
@@ -608,6 +632,11 @@ function syncEnts(dt, t) {
     const ho = typeof e.hold === 'string' && e.hold.startsWith('orb:');
     if (ho && !P.held) { P.held = buildOrb(0.3); P.held.position.set(0, 2.1, 0.15); P.root.add(P.held); }
     if (P.held) P.held.visible = ho;
+    // chispas alrededor cuando el especial está cargado
+    if ((e.charge || 0) >= 100 && Math.random() < 0.35) {
+      const a = Math.random() * Math.PI * 2;
+      burst(e.x + Math.cos(a) * 0.7, e.y + 0.3 + Math.random() * 1.2, e.z + Math.sin(a) * 0.7, TYPES[CREATURES[e.cr].type].color, 1, 0.3, 1.5, 0.09, 0.6, -1);
+    }
     // estela de embestida remota
     if (!e.local && e.spT > 0 && Math.random() < 0.6) burst(e.x, e.y + 0.6, e.z, '#ff8a2a', 2, 1, 1, 0.14, 0.35, 0);
   }
@@ -828,10 +857,10 @@ function updateHUD(dt) {
   // medidores de aguante de los jugadores locales
   $('meters').innerHTML = localEnts().filter(e => !e.bot).map(e => {
     const cr = CREATURES[e.cr];
-    const spc = Math.round(100 * (1 - Math.min(1, e.spCd / 4.5)));
+    const spc = Math.floor(Math.max(0, Math.min(100, e.charge || 0)));
     const state = e.out ? (e.spec ? 'espectador' : 'fuera') : e.caught > 0 ? '¡atrapado!' : e.dizzy > 0 ? '¡machaca botones!' : e.swim ? '¡nada y salta!' : cr.name;
     return `<div class="meter ${e.dizzy > 0 ? 'dz' : ''}" style="border-color:${colOf(e)}"><div class="mt"><span>${esc(e.name)}</span><span>${esc(state)}</span></div>
-      <div class="bar"><s class="${e.st < 35 ? 'low' : ''}" style="width:${Math.max(0, Math.min(100, e.st))}%"></s></div><div class="sp" title="Especial"><s style="width:${spc}%"></s></div></div>`;
+      <div class="bar"><s class="${e.st < 35 ? 'low' : ''}" style="width:${Math.max(0, Math.min(100, e.st))}%"></s></div><div class="spRow ${spc >= 100 ? 'full' : ''}"><span>${spc >= 100 ? '¡Especial listo!' : 'Especial'}</span><div class="sp"><s style="width:${spc}%"></s></div></div></div>`;
   }).join('');
   $('hint').textContent = hint();
   $('hint').classList.toggle('hidden', !hint() || isTouch);

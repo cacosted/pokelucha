@@ -59,6 +59,18 @@ input:focus-visible,button:focus-visible{box-shadow:0 0 0 4px var(--gold)}
 .cr i{display:block;font-style:normal;font-size:11px;font-weight:700;opacity:.75}
 .cr.on{background:var(--gold)}
 .crInfo{font-size:13px;font-weight:700;line-height:1.3;margin:0}
+.ficha{border:2px solid var(--ink);border-radius:12px;padding:8px 10px;display:grid;gap:6px;background:linear-gradient(90deg,color-mix(in srgb,var(--t) 18%,#fff),#fff 70%)}
+.ficha p{margin:0;font-size:13px;font-weight:600;line-height:1.35}
+.fHead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fHead b{font:400 18px 'Dela Gothic One',sans-serif}
+.stats{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;align-items:center;font-size:12.5px;font-weight:800}
+.pips5{display:flex;gap:3px}
+.pips5 i{width:16px;height:8px;border-radius:3px;border:1.5px solid var(--ink);background:#fff}
+.pips5 i.on{background:var(--t)}
+.fNote{font-size:11.5px!important;opacity:.7}
+.fSp{border-top:2px dashed rgba(23,33,58,.25);padding-top:6px;display:grid;gap:3px}
+.fSp b{font-size:14px}
+.fTip{font-style:italic;opacity:.85}
 .badge{display:inline-block;font:800 11px 'Baloo 2';color:#fff;background:var(--t);border:2px solid var(--ink);border-radius:999px;padding:0 7px;margin-right:4px;text-shadow:0 1px 0 rgba(0,0,0,.35)}
 .var{display:flex;gap:6px}
 .var button{flex:1;font:800 13px 'Baloo 2';border:2px solid var(--ink);border-radius:9px;background:#fff;min-height:36px;cursor:pointer;color:var(--ink)}
@@ -95,7 +107,13 @@ input:focus-visible,button:focus-visible{box-shadow:0 0 0 4px var(--gold)}
 .bar{height:12px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:var(--mist)}
 .bar s{display:block;height:100%;width:100%;background:var(--leaf);text-decoration:none;transition:width .12s}
 .bar s.low{background:var(--coral)}
-.sp{height:5px;margin-top:3px;border-radius:999px;background:var(--mist);overflow:hidden}
+.spRow{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:10.5px;font-weight:800;white-space:nowrap}
+.spRow .sp{flex:1;margin:0}
+.sp{height:7px;border-radius:999px;background:var(--mist);overflow:hidden;border:1.5px solid var(--ink)}
+.spRow.full span{color:var(--coral)}
+.spRow.full .sp s{background:var(--gold);animation:glowbar .6s ease-in-out infinite alternate}
+@keyframes glowbar{from{filter:brightness(1)}to{filter:brightness(1.35)}}
+@media (prefers-reduced-motion:reduce){.spRow.full .sp s{animation:none}}
 .sp s{display:block;height:100%;background:var(--lake);text-decoration:none}
 .meter.dz{background:#fff3c4}
 #hint{position:absolute;bottom:14px;left:12px;font-size:12.5px;font-weight:700;color:#fff;background:rgba(23,33,58,.75);padding:6px 10px;border-radius:12px;max-width:300px;line-height:1.5}
@@ -266,7 +284,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
       <li>Si caes al agua puedes <b>nadar</b> mientras te quede aguante: la barra se va gastando. Acércate a la orilla y salta para trepar. Si caes mareado, te hundes directamente. En la lava no se nada.</li>
       <li>Agarrar a alguien despierto solo lo arrastra un momento; a un mareado lo puedes llevar en alto.</li>
       <li>Aparecen <b>orbes</b> en el suelo: agárralos y lánzalos. Si le das a un rival, queda <b>atrapado</b> dentro y sale volando con cualquier golpe. Cuanto menos mareado esté, antes se escapa; si está mareado, casi no puede. El atrapado puede machacar botones para escapar antes.</li>
-      <li>Cada criatura tiene su propio ataque especial: pruébalos todos.</li>
+      <li>Cada criatura tiene su propio ataque especial. La barra de especial se llena rápido al <b>recibir</b> daño y poco a poco al <b>darlo</b>: si vas perdiendo, lo tendrás antes. Cuando está llena, tu criatura suelta chispas. En el calentamiento empieza llena para que lo pruebes.</li>
       <li>A los 45 segundos empieza la muerte súbita: la arena se encoge.</li>
       <li>Cada estadio tiene su peligro: trombas de agua en el Lago, ráfagas de viento en las Islas y rocas ardientes en el Cráter. Fíjate en los círculos del suelo: avisan dónde va a caer. El anfitrión puede desactivarlos y elegir la dificultad de los bots.</li>
     </ul>
@@ -300,6 +318,8 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 <div id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
-<script type="module" src="js/main.js"></script>
+<!-- Versión de los archivos: cámbiala en cada publicación para que nadie mezcle archivos viejos en caché -->
+<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261207c","./js/game.js":"./js/game.js?v=20261207c","./js/data.js":"./js/data.js?v=20261207c","./js/models.js":"./js/models.js?v=20261207c","./js/net.js":"./js/net.js?v=20261207c","./js/input.js":"./js/input.js?v=20261207c","./js/audio.js":"./js/audio.js?v=20261207c"}}</script>
+<script type="module" src="js/main.js?v=20261207c"></script>
 </body>
 </html>

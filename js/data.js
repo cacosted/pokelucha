@@ -87,6 +87,27 @@ export const CREATURES = [
   },
 ];
 
+// Ficha de cada criatura: qué hace su especial, un consejo y el alcance del especial (1-5).
+const FICHA = {
+  brasadillo: { reach: 4, long: 'Sale disparado hacia delante envuelto en llamas y arrolla a todos los que encuentra en su camino, lanzándolos lejos. No se puede girar durante la carga.', tip: 'Apunta antes de lanzarte: es ideal para echar a alguien al agua desde lejos.' },
+  ajolin: { reach: 3, long: 'Lanza un chorro de agua en cono, hasta unos 5 m delante de él, que empuja con fuerza a todos los que alcanza.', tip: 'Perfecto para limpiar un borde lleno de rivales de un solo golpe.' },
+  capibrote: { reach: 5, long: 'Lanza una liana al rival más cercano que tenga delante (hasta 7,5 m) y lo atrae hacia sí, dejándolo a tiro de puñetazo.', tip: 'Sirve para atrapar a quien huye o para sacar a alguien de un puente.' },
+  chispinguino: { reach: 2, long: 'Suelta una descarga eléctrica a su alrededor que golpea y deja aturdidos un momento a todos los que estén cerca.', tip: 'Métete en medio de un grupo antes de usarla y remata a los aturdidos.' },
+  bostezo: { reach: 1, long: 'Se vuelve intangible 1,4 s: los golpes lo atraviesan y se mueve más rápido. Durante 2 s sus puñetazos pegan un 50% más.', tip: 'Guárdalo para cuando te tengan rodeado: escapa y devuelve los golpes.' },
+  topacio: { reach: 3, long: 'Salta y cae aplastando el suelo: golpea y lanza por los aires a todos los que estén a su alrededor. Si ya está en el aire, cae en picado.', tip: 'Úsalo en el centro de una pelea; en el aire funciona al instante.' },
+};
+for (const c of CREATURES) Object.assign(c, FICHA[c.id]);
+
+// Valor 1-5 para las barras de la ficha
+export function statPips(c) {
+  const clamp = v => Math.max(1, Math.min(5, Math.round(v)));
+  return {
+    speed: clamp(1 + (c.speed - 0.88) / (1.12 - 0.88) * 4),
+    weight: clamp(1 + (c.weight - 0.85) / (1.3 - 0.85) * 4),
+    reach: c.reach || 3,
+  };
+}
+
 export const SLOT_COLORS = ['#ff5d4d', '#2f8cff', '#2fbf5a', '#ffb81f', '#b05cff', '#ff7ac2', '#14c4c4', '#8a8f9e'];
 
 // Formas de suelo (todas con la cara superior a y=0):

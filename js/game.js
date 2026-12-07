@@ -3,6 +3,8 @@ import { CREATURES, ARENAS, groundAt, typeMult, RULES, BOT_NAMES, DIFFICULTY } f
 import { sfx } from './audio.js';
 
 const SPEED = 6.4, ACC_G = 48, ACC_A = 14, GRAV = 24, JUMP = 8.4, RAD = 0.5;
+// Carga del especial: se llena rápido al recibir daño y poco a poco al darlo (mecánica de remontada).
+const CHARGE_TAKEN = 1.6, CHARGE_DEALT = 0.5;
 const SWIM_Y = -1.1, SWIM_DRAIN = 14; // nadar gasta el aguante: con la barra llena dura unos 7 s
 const now = () => performance.now() / 1000;
 const r2 = v => Math.round(v * 100) / 100;
@@ -43,7 +45,7 @@ export function makeEnt(o) {
     id: '', name: 'Jugador', cr: 0, va: 0, col: 0, local: true, bot: false, ctrl: null,
     x: 0, y: 2, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, onGround: false,
     st: 100, dizzy: 0, stun: 0, kbT: 0, regenT: 0, phase: 0, caught: 0,
-    hold: null, holdT: 0, punchCd: 0, pa: 0, arm: 0, kick: 0, spCd: 0, sa: 0, spT: 0, slam: false, dashHit: null,
+    hold: null, holdT: 0, punchCd: 0, pa: 0, arm: 0, kick: 0, spCd: 0, sa: 0, charge: 0, spT: 0, slam: false, dashHit: null,
     out: false, spec: false, respawnT: 0, prev: {}, lastHitBy: null, lastHitT: -99, ai: null,
     // render
     rx: 0, ry: 2, rz: 0, ryaw: 0,
@@ -77,6 +79,7 @@ function sendHit(att, tgt, h) {
   const hit = { a: att.id, t: tgt.id, d: h.d || 0, k: h.k, s: h.s || 0, ty: typeOf(att), kind: h.kind };
   const mult = typeMult(hit.ty, typeOf(tgt));
   hitFx(hit, tgt, mult);
+  if (att.local && hit.d > 0 && typeof att.charge === 'number') att.charge = Math.min(100, att.charge + hit.d * mult * CHARGE_DEALT);
   if (tgt.local) applyHit(tgt, hit);
   else G.myHits.push({ q: ++G.hitSeq, at: now(), h: hit });
 }
@@ -110,6 +113,7 @@ export function applyHit(e, hit) {
   const mult = typeMult(hit.ty, cr.type);
   const cm = e.caught > 0 ? 1.7 : 1;
   e.st -= hit.d * mult;
+  if (hit.d > 0) e.charge = Math.min(100, (e.charge || 0) + hit.d * mult * CHARGE_TAKEN);
   const w = 1 / cr.weight;
   e.vx = hit.k[0] * cm * w; e.vy = hit.k[1] * cm * Math.sqrt(w); e.vz = hit.k[2] * cm * w;
   if (e.vy > 0) { e.onGround = false; e.y += 0.05; }
@@ -201,7 +205,7 @@ function release(e, throwIt) {
 
 function doSpecial(e) {
   const type = typeOf(e);
-  e.spCd = 4.5; e.sa++;
+  e.spCd = 0.6; e.charge = 0; e.sa++;
   const [fx, fz] = fwd(e);
   sfx(type);
   emit('special', { id: e.id, ty: type });
@@ -326,7 +330,10 @@ export function stepEnt(e, inp, dt) {
     if (edge('jump') && e.onGround) { e.vy = JUMP; e.onGround = false; sfx('jump'); }
     if (edge('punch') && e.punchCd <= 0 && !e.hold) doPunch(e);
     if (edge('grab') && !e.hold) tryGrab(e);
-    if (edge('special') && e.spCd <= 0 && !e.hold) doSpecial(e);
+    if (edge('special') && e.spCd <= 0 && !e.hold) {
+      if (e.charge >= 100) doSpecial(e);
+      else { e.spCd = 0.6; if (!e.bot) emit('popup', { x: e.x, y: e.y + 2.3, z: e.z, text: 'Especial al ' + Math.floor(e.charge) + '%', cls: 'meh' }); }
+    }
   }
   if (e.hold && !inp.grab) release(e, canAct);
   if (e.hold && !e.hold.startsWith('orb:')) {
@@ -485,6 +492,7 @@ export function respawn(e, idx) {
   e.vx = e.vy = e.vz = 0; e.yaw = Math.atan2(-sp[0], -sp[1]);
   e.out = false; e.spec = false; e.st = 100; e.dizzy = 0; e.stun = 0; e.caught = 0; e.phase = 0; e.hold = null;
   e.kbT = 0; e.spT = 0; e.slam = false; e.spCd = 0; e.punchCd = 0;
+  e.charge = !G.M || G.M.ph === 'lobby' ? 100 : 0; // en el calentamiento, lleno para probarlo
   e.swim = false; e.drown = false; e.climbT = 0;
   e.rx = e.x; e.ry = e.y; e.rz = e.z; e.ryaw = e.yaw;
 }
@@ -584,7 +592,7 @@ function botInput(e, dt) {
       } else {
         if (d < 1.0) { mx *= 0.2; mz *= 0.2; }
         if (d < 1.5 && Math.random() < dt * D.punch * ai.skill) inp.punch = true;
-        if (e.spCd <= 0 && Math.random() < dt * D.special * ai.skill) {
+        if (e.charge >= 100 && e.spCd <= 0 && Math.random() < dt * D.special * 2 * ai.skill) {
           const ty = typeOf(e);
           if ((ty === 'agua' && d < 4.5) || (ty === 'planta' && d > 2.5 && d < 7) || (ty === 'electrico' && d < 2.6) ||
               (ty === 'fuego' && d > 1.5 && d < 6) || (ty === 'roca' && d < 3) || (ty === 'fantasma' && e.st < 60)) inp.special = true;
@@ -826,7 +834,7 @@ function flags(e) {
 export function serialize() {
   const t = now();
   G.myHits = G.myHits.filter(h => t - h.at < 0.9);
-  const E = localEnts().map(e => [e.id, e.cr, e.va, e.col, e.name, r2(e.x), r2(e.y), r2(e.z), r1(e.vx), r1(e.vy), r1(e.vz), r2(e.yaw), Math.round(e.st), flags(e), e.hold || 0, e.pa, e.sa, e.bot ? 1 : 0]);
+  const E = localEnts().map(e => [e.id, e.cr, e.va, e.col, e.name, r2(e.x), r2(e.y), r2(e.z), r1(e.vx), r1(e.vy), r1(e.vz), r2(e.yaw), Math.round(e.st), flags(e), e.hold || 0, e.pa, e.sa, e.bot ? 1 : 0, Math.floor(e.charge || 0)]);
   let H = G.myHits.map(({ q, h }) => [q, h.a, h.t, r1(h.d), r1(h.k[0]), r1(h.k[1]), r1(h.k[2]), r1(h.s), h.ty, h.kind]);
   const T = G.projs.map(p => [p.id, r2(p.x), r2(p.y), r2(p.z)]);
   const out = { g: 'gresca', v: 1, d: G.deviceId, E, H, T, M: G.isHost ? G.M : null };
@@ -869,7 +877,7 @@ export function ingest(peers, dt) {
         e.slam = !!(f & 256); e.spT = f & 512 ? 1 : 0; e.swim = !!(f & 1024);
         e.hold = typeof a[14] === 'string' ? a[14] : null;
         if (a[15] !== e.pa) { if (e.nt) e.arm ^= 1; e.pa = a[15]; e.punchAnim = e.nt ? 0.25 : 0; }
-        e.sa = a[16]; e.bot = !!a[17]; e.dev = pr.d;
+        e.sa = a[16]; e.bot = !!a[17]; e.dev = pr.d; e.charge = Math.max(0, Math.min(100, +a[18] || 0));
         e.nt = t;
       }
     }
