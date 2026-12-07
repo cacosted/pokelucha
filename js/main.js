@@ -387,18 +387,92 @@ function feed(t) {
   setTimeout(() => d.remove(), 6000);
 }
 
+// ---------- sensación de impacto ----------
+let shake = 0, hitstop = 0, slowmo = 0;
+const HEAVY = new Set(['kick', 'throw', 'fuego', 'roca', 'orb', 'capture']);
+const STAR_TINT = { fuego: '#ffb066', agua: '#bfe8ff', electrico: '#fff07a', planta: '#c8ffb0', roca: '#ffe2b0', capture: '#a8fff5' };
+const WHITE = new THREE.Color('#ffffff');
+const starTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); g.translate(64, 64); g.beginPath();
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2, r = i % 2 ? 20 : (i % 4 === 0 ? 60 : 44);
+    g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  g.closePath(); g.fillStyle = '#ffffff'; g.fill();
+  g.lineWidth = 7; g.strokeStyle = '#17213a'; g.stroke();
+  return new THREE.CanvasTexture(c);
+})();
+const starFx = [];
+function starFlash(x, y, z, size, kind) {
+  const mat = new THREE.SpriteMaterial({ map: starTex, color: STAR_TINT[kind] || '#ffffff', transparent: true, depthTest: false });
+  mat.rotation = Math.random() * Math.PI;
+  const sp = new THREE.Sprite(mat); sp.position.set(x, y, z); sp.renderOrder = 999;
+  scene.add(sp); starFx.push({ sp, life: 0.17, max: 0.17, size });
+}
+function directionalBurst(x, y, z, dx, dz, color, n, spd) {
+  if (!pMat.has(color)) pMat.set(color, new THREE.MeshBasicMaterial({ color }));
+  for (let i = 0; i < n; i++) {
+    if (parts.length > 260) { const old = parts.shift(); scene.remove(old.m); }
+    const m = new THREE.Mesh(PGEO, pMat.get(color));
+    m.position.set(x, y, z); scene.add(m);
+    const v = spd * (0.5 + Math.random() * 0.7);
+    parts.push({ m, vx: dx * v + (Math.random() - 0.5) * spd * 0.9, vy: 1 + Math.random() * 4, vz: dz * v + (Math.random() - 0.5) * spd * 0.9, life: 0.35, max: 0.35, size: 0.08 + Math.random() * 0.07, grav: 10 });
+  }
+}
+function impact(f) {
+  const c = HIT_COLORS[f.kind] || '#ffffff';
+  const heavy = HEAVY.has(f.kind) || f.d >= 15;
+  const n = Math.hypot(f.kx || 0, f.kz || 0) || 1, dx = (f.kx || 0) / n, dz = (f.kz || 0) / n;
+  directionalBurst(f.x, f.y, f.z, dx, dz, c, heavy ? 16 : 10, heavy ? 9 : 6);
+  burst(f.x, f.y, f.z, '#ffffff', heavy ? 8 : 5, 3, 2, 0.08, 0.3);
+  starFlash(f.x - dx * 0.3, f.y + 0.1, f.z - dz * 0.3, heavy ? 1.9 : 1.25, f.kind);
+  if (heavy) ring(f.x, f.y - 0.5, f.z, 2.4, '#ffffff');
+  if (f.kind === 'agua') burst(f.x, f.y, f.z, '#bfe8ff', 6, 3, 4, 0.14, 0.6);
+  const P = meshes.get(f.id);
+  if (P) { P.flash = 0.16; P.sq = heavy ? 1 : 0.7; P.sqT = 0; }
+  const tgt = G.ents.get(f.id), att = G.ents.get(f.a);
+  const mine = !!((tgt && tgt.local && !tgt.bot) || (att && att.local && !att.bot));
+  shake = Math.max(shake, (heavy ? 0.6 : 0.3) * (mine ? 1 : 0.45));
+  if (mine && f.kind !== 'capture') hitstop = Math.max(hitstop, heavy ? 0.09 : 0.055);
+  if (f.d > 0 && (f.kind === 'kick' || f.kind === 'fuego' || f.kind === 'roca')) popup(f.x, f.y + 1.3, f.z, ['¡PUM!', '¡ZAS!', '¡PAF!'][Math.floor(Math.random() * 3)], 'hit');
+}
+// Cada criatura tiene sus propios materiales para poder iluminarla al recibir un golpe.
+function ownMaterials(P) {
+  P.mats = []; P.flash = 0; P.sq = 0; P.sqT = 0;
+  const seen = new Map();
+  P.root.traverse(o => {
+    if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+    let m = seen.get(o.material);
+    if (!m) { m = o.material.clone(); seen.set(o.material, m); P.mats.push({ m, e: m.emissive ? m.emissive.clone() : null, i: m.emissiveIntensity || 0 }); }
+    o.material = m;
+  });
+}
+function animateHitReaction(P, e, dt) {
+  if (P.flash > 0 || P.flashOn) {
+    P.flash = Math.max(0, P.flash - dt);
+    const k = P.flash / 0.16;
+    for (const it of P.mats) { if (!it.e) continue; it.m.emissive.copy(it.e).lerp(WHITE, k); it.m.emissiveIntensity = it.i + (1.1 - it.i) * k; }
+    P.flashOn = P.flash > 0;
+  }
+  if (P.sq > 0.02) {
+    P.sqT += dt; P.sq *= Math.exp(-dt * 7);
+    const w = Math.cos(P.sqT * 32) * P.sq;
+    P.body.scale.set(1 + 0.22 * w, 1 - 0.28 * w, 1 + 0.22 * w);
+  } else if (P.sq) { P.sq = 0; P.body.scale.set(1, 1, 1); }
+  // estela al salir disparado
+  if (!e.onGround && !e.out && (Math.hypot(e.vx, e.vz) > 7 || e.vy > 8) && Math.random() < 0.8)
+    burst(e.x, e.y + 0.7, e.z, '#ffffff', 1, 0.5, 0.3, 0.17, 0.4, 0);
+}
+
 function processFx() {
   for (const f of G.fx) {
-    if (f.k === 'hit') {
-      const c = HIT_COLORS[f.kind] || '#ffffff';
-      burst(f.x, f.y, f.z, c, f.kind === 'kick' || f.kind === 'throw' ? 12 : 8, 5, 3, 0.1, 0.45);
-      if (f.kind === 'agua') burst(f.x, f.y, f.z, '#bfe8ff', 6, 3, 4, 0.14, 0.6);
-    } else if (f.k === 'popup') popup(f.x, f.y, f.z, f.text, f.cls);
+    if (f.k === 'hit') impact(f); else if (f.k === 'popup') popup(f.x, f.y, f.z, f.text, f.cls);
     else if (f.k === 'ring') ring(f.x, f.y, f.z, f.r, f.color);
     else if (f.k === 'vine') vine(f.from, f.to);
     else if (f.k === 'trail') burst(f.x, f.y, f.z, f.color, 2, 1, 1, 0.14, 0.35, 0);
     else if (f.k === 'poof') burst(f.x, f.y, f.z, '#7ff3e8', 10, 3, 2, 0.1, 0.5);
-    else if (f.k === 'banner') { if (mode !== 'menu') banner(f.text, f.cls, f.sub); }
+    else if (f.k === 'banner') { if (mode !== 'menu') { banner(f.text, f.cls, f.sub); if (f.cls === 'win') { slowmo = 1.1; shake = Math.max(shake, 0.5); } } }
     else if (f.k === 'toast') toast(f.text);
     else if (f.k === 'arena') { ensureArena(); if (G.M && G.M.ph === 'lobby') for (const e of localEnts()) respawn(e); }
     else if (f.k === 'special') {
@@ -426,6 +500,7 @@ function transitions() {
       const lava = a.hazard === 'lava';
       burst(e.x, -1.1, e.z, lava ? '#ff7a2a' : '#bfe8ff', 18, 4, 7, 0.18, 0.8);
       sfx(lava ? 'lava' : 'splash');
+      if (mode !== 'menu') shake = Math.max(shake, e.local && !e.bot ? 0.8 : 0.45);
       if (mode !== 'menu') {
         const att = e.lastHitBy && performance.now() / 1000 - e.lastHitT < 5 ? G.ents.get(e.lastHitBy) : null;
         const where = lava ? 'a la lava' : 'al agua';
@@ -461,7 +536,7 @@ function syncEnts(dt, t) {
   for (const e of G.ents.values()) {
     let P = meshes.get(e.id);
     if (P && (P.cr !== e.cr || P.va !== e.va)) { scene.remove(P.root); P = null; }
-    if (!P) { P = buildCreature(e.cr, e.va); P.walk = 0; meshes.set(e.id, P); scene.add(P.root); }
+    if (!P) { P = buildCreature(e.cr, e.va); P.walk = 0; ownMaterials(P); meshes.set(e.id, P); scene.add(P.root); }
     const hidden = e.out || e.spec;
     P.root.visible = !hidden && !(e.phase > 0 && Math.floor(t * 14) % 2 === 0);
     if (hidden) continue;
@@ -470,11 +545,13 @@ function syncEnts(dt, t) {
     const bob = P.ghost ? 0.18 + Math.sin(t * 3 + e.x) * 0.08 : 0;
     P.root.position.set(e.x, e.y + bob, e.z);
     P.root.rotation.y = e.yaw;
+    animateHitReaction(P, e, dt);
     const carried = !!(e.dizzy > 0 || e.caught > 0) && [...G.ents.values()].some(o => o.hold === e.id && !o.out);
     // inclinación
     let tx = Math.min(0.35, sp * 0.035), tz = Math.sin(P.walk) * 0.06 * Math.min(1, sp / 4);
     if (e.dizzy > 0) { tx = carried ? -1.5 : -1.3; tz = Math.sin(t * 4) * 0.25; }
     if (e.kick > 0) tx = -0.7;
+    else if (e.punchAnim > 0) tx += 0.35;
     if (!e.onGround && e.dizzy > 0 && !carried && e.vy > 1) tz += t * 12;
     P.tilt.rotation.x += (tx - P.tilt.rotation.x) * Math.min(1, dt * 12);
     P.tilt.rotation.z = tz;
@@ -577,6 +654,11 @@ function stepEffects(dt) {
     v.m.lookAt(bx, by, bz); v.m.rotateX(Math.PI / 2);
   }
   for (let i = vines.length - 1; i >= 0; i--) if (vines[i].life <= 0) { scene.remove(vines[i].m); vines[i].m.geometry.dispose(); vines.splice(i, 1); }
+  for (const st of starFx) {
+    st.life -= dt; const k = 1 - st.life / st.max;
+    st.sp.scale.setScalar(st.size * (0.55 + k * 0.7)); st.sp.material.opacity = 1 - k * k;
+  }
+  for (let i = starFx.length - 1; i >= 0; i--) if (starFx[i].life <= 0) { scene.remove(starFx[i].sp); starFx[i].sp.material.dispose(); starFx.splice(i, 1); }
   for (const p of popEls) {
     p.life -= dt; p.y += dt * 1.2;
     const s = project(p.x, p.y, p.z);
@@ -651,6 +733,7 @@ function windStreak(x, y, z, dx, dz) {
 
 // ---------- cámara ----------
 const camTarget = new THREE.Vector3(0, 0, 0);
+const camBase = new THREE.Vector3(0, 16, 16);
 function updateCamera(dt) {
   // En el menú sigue a tus criaturas; en partida encuadra a todos (los tuyos pesan el doble).
   const mine = localEnts().filter(e => !e.bot && !e.out && !e.spec);
@@ -670,8 +753,14 @@ function updateCamera(dt) {
   const k = Math.min(1, dt * 3);
   camTarget.x += (cx - camTarget.x) * k; camTarget.z += (cz - camTarget.z) * k;
   const want = new THREE.Vector3(camTarget.x, dist * 0.78, camTarget.z + dist * 0.74);
-  camera.position.lerp(want, Math.min(1, dt * 2.5));
-  camera.lookAt(camTarget.x, 0.4, camTarget.z);
+  camBase.lerp(want, Math.min(1, dt * 2.5));
+  shake *= Math.exp(-dt * 14);
+  if (shake < 0.005) shake = 0;
+  camera.position.copy(camBase);
+  camera.position.x += (Math.random() - 0.5) * shake;
+  camera.position.y += (Math.random() - 0.5) * shake;
+  camera.position.z += (Math.random() - 0.5) * shake * 0.5;
+  camera.lookAt(camTarget.x + (Math.random() - 0.5) * shake * 0.3, 0.4, camTarget.z);
   sun.position.set(camTarget.x + 10, 26, camTarget.z + 12);
   sun.target.position.set(camTarget.x, 0, camTarget.z);
 }
@@ -788,7 +877,10 @@ function frame(nowMs) {
       inputs.set(e.id, typing || paused ? { mx: 0, mz: 0 } : readControl(e.ctrl));
     }
     // pasos fijos cortos: la física aguanta aunque el navegador vaya a pocos FPS
-    let rem = rawDt;
+    let scale = 1;
+    if (hitstop > 0) { hitstop -= rawDt; scale = 0; }
+    else if (slowmo > 0) { slowmo -= rawDt; scale = 0.35; }
+    let rem = rawDt * scale;
     while (rem > 1e-4) { const h = Math.min(1 / 45, rem); tick(h, inputs); rem -= h; }
   }
   if (net.sub && t - net.pubT > 0.05) { net.pubT = t; net.sub.presence(serialize()).catch(() => {}); }
@@ -812,7 +904,7 @@ function frame(nowMs) {
 initInput(canvas, () => document.activeElement && document.activeElement.tagName === 'INPUT');
 addEventListener('pointerdown', () => unlockAudio(), { once: true });
 addEventListener('keydown', () => unlockAudio(), { once: true });
-if (location.hostname === 'localhost') window.__G = G; // solo para depurar en local
+if (location.hostname === 'localhost') { window.__G = G; window.__fx = () => ({ stars: starFx.length, shake, hitstop, slowmo, flash: [...meshes.values()].filter(P => P.flash > 0).length, squash: [...meshes.values()].filter(P => P.sq > 0.02).length }); } // solo para depurar en local
 G.M = newMatch(0);
 G.M.hz = false;
 syncSlotEnts();

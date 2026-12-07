@@ -82,7 +82,7 @@ function sendHit(att, tgt, h) {
 
 function hitFx(hit, tgt, mult) {
   tgt.lastHitBy = hit.a; tgt.lastHitT = now();
-  emit('hit', { x: tgt.x, y: tgt.y + 1, z: tgt.z, kind: hit.kind, ty: hit.ty });
+  emit('hit', { x: tgt.x, y: tgt.y + 1, z: tgt.z, kind: hit.kind, ty: hit.ty, id: tgt.id, a: hit.a, kx: hit.k[0], kz: hit.k[2], d: hit.d });
   if (hit.kind === 'capture') return;
   if (hit.d > 0 && mult > 1) emit('popup', { x: tgt.x, y: tgt.y + 2.2, z: tgt.z, text: '¡Súper eficaz!', cls: 'good' });
   else if (hit.d > 0 && mult < 1) emit('popup', { x: tgt.x, y: tgt.y + 2.2, z: tgt.z, text: 'Poco eficaz…', cls: 'meh' });
