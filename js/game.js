@@ -93,7 +93,12 @@ export function applyHit(e, hit) {
   if (e.out || e.phase > 0) return;
   const cr = CREATURES[e.cr];
   if (hit.kind === 'capture') {
-    if (e.dizzy > 0 && e.caught <= 0) {
+    if (e.caught <= 0) {
+      // Atrapa siempre. Cada sacudida del orbe (cada 1,1 s) tiene una probabilidad de fuga:
+      // mareado ~8%; con aguante, de 15% (casi vacío) a 70% (lleno).
+      const st = Math.max(0, Math.min(100, e.st));
+      e.capEsc = e.dizzy > 0 ? 0.08 : 0.15 + 0.55 * st / 100;
+      e.capSt = e.dizzy > 0 ? 0 : st; e.capShake = 1.1; e.capMash = 0;
       e.caught = 4.5; e.dizzy = 0; e.st = 0;
       const h = findHolder(e); if (h && h.local) h.hold = null;
       emit('popup', { x: e.x, y: e.y + 2.2, z: e.z, text: '¡Atrapado!', cls: 'cap' });
@@ -260,7 +265,19 @@ export function stepEnt(e, inp, dt) {
     if (!G.M || G.M.ph === 'lobby') { e.respawnT -= dt; if (e.respawnT <= 0) respawn(e); }
     return;
   }
-  if (e.caught > 0) { e.caught -= dt; if (e.caught <= 0) { e.caught = 0; e.st = 50; emit('popup', { x: e.x, y: e.y + 2, z: e.z, text: '¡Se escapó!', cls: 'meh' }); } }
+  if (e.caught > 0) {
+    e.caught -= dt; e.capShake = (e.capShake || 1.1) - dt;
+    if (['jump', 'punch', 'grab', 'special'].some(edge)) e.capMash = Math.min(0.12, (e.capMash || 0) + 0.015);
+    if (e.capShake <= 0) {
+      e.capShake = 1.1;
+      if (Math.random() < (e.capEsc || 0.3) + (e.capMash || 0)) e.caught = 0;
+      e.capMash = 0;
+    }
+    if (e.caught <= 0) {
+      e.caught = 0; e.st = Math.max(40, e.capSt || 0);
+      emit('popup', { x: e.x, y: e.y + 2, z: e.z, text: '¡Se escapó!', cls: 'meh' });
+    }
+  }
 
   const holder = findHolder(e);
   const carried = holder && (e.dizzy > 0 || e.caught > 0);
@@ -400,6 +417,7 @@ function enterSwim(e) {
 
 function stepSwim(e, inp, dt, edge) {
   const cr = CREATURES[e.cr];
+  if (groundAt(arena(), e.x, e.z, G.scale) !== null) { e.swim = false; return; } // por si acaba sobre tierra
   e.st -= SWIM_DRAIN * dt; e.regenT = 1.5;
   if (e.dizzy > 0 || e.caught > 0 || e.st <= 0) {
     e.st = Math.max(0, e.st); e.swim = false; e.drown = true; e.vy = -2;
@@ -483,11 +501,8 @@ function stepProjs(dt) {
       if (d < 1.3) {
         const att = G.ents.get(p.by) || { id: p.by, cr: 0 };
         const n = Math.hypot(p.vx, p.vz) || 1;
-        if (o.dizzy > 0 && o.caught <= 0) sendHit(att, o, { d: 0, k: [0, 2, 0], kind: 'capture' });
-        else {
-          sendHit(att, o, { d: 10, k: [p.vx / n * 5, 3, p.vz / n * 5], kind: 'orb' });
-          if (o.caught <= 0) emit('popup', { x: o.x, y: o.y + 2.4, z: o.z, text: '¡Resiste! Márealo antes', cls: 'meh' });
-        }
+        if (o.caught <= 0) sendHit(att, o, { d: 0, k: [0, 2, 0], kind: 'capture' });
+        else sendHit(att, o, { d: 10, k: [p.vx / n * 5, 3, p.vz / n * 5], kind: 'orb' });
         p.life = 0;
         break;
       }

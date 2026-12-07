@@ -572,7 +572,7 @@ function syncEnts(dt, t) {
     if (e.caught > 0) {
       // el orbe rueda, brilla y se sacude como si quisiera escaparse
       P.orb.rotation.x += sp * dt;
-      const ph = (t + e.x * 0.3) % 1.1;
+      const ph = e.local && e.capShake !== undefined ? 1.1 - e.capShake : (t + e.x * 0.3) % 1.1;
       P.orb.rotation.z = ph < 0.35 ? Math.sin(ph * 40) * 0.35 * (1 - ph / 0.35) : 0;
       P.orb.scale.setScalar(1 + Math.sin(t * 6) * 0.04);
     }
