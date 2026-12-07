@@ -216,13 +216,14 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
     <p id="lobbyNote"></p>
     <div id="lobbyList"></div>
     <div id="hostCtl" style="display:grid;gap:8px">
-      <span class="lbl" style="margin:0">Arena</span>
+      <span class="lbl" style="margin:0">Primer estadio (los siguientes salen al azar)</span>
       <div class="maps" id="mapSel"></div>
       <div class="row">
         <button id="btnRemBot" class="btn sm grow">− Bot</button>
         <button id="btnAddBot" class="btn sm grow">+ Bot</button>
       </div>
       <span class="lbl" style="margin:0">Ajustes</span>
+      <div class="opt"><span>Al mejor de</span><div class="seg" id="boSel"></div></div>
       <div class="opt"><span>Peligros del estadio</span><button id="btnHz" class="btn sm">Activados</button></div>
       <div class="opt"><span>Bots</span><div class="seg" id="diffSel"><button data-df="0">Fácil</button><button data-df="1">Normal</button><button data-df="2">Difícil</button></div></div>
       <button id="btnStart" class="btn coral big">Empezar combate</button>
@@ -246,7 +247,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 <div id="help" class="screen modal hidden">
   <div class="card">
     <h2>Cómo se juega</h2>
-    <p>Golpea a los rivales para bajarles el <b>aguante</b>. Al llegar a cero quedan <b>mareados</b>: agárralos, levántalos y lánzalos fuera de la arena. Gana la ronda el último que quede en pie; el primero en ganar 3 rondas es el campeón.</p>
+    <p>Golpea a los rivales para bajarles el <b>aguante</b>. Al llegar a cero quedan <b>mareados</b>: agárralos, levántalos y lánzalos fuera de la arena. Ganas la partida cuando tiras a todos tus rivales fuera del estadio. El combate es al mejor de 3 partidas (el anfitrión puede cambiarlo) y, tras cada partida, se cambia a otro estadio al azar.</p>
     <h3>Controles</h3>
     <div class="keys">
       <span class="h">Acción</span><span class="h">Teclado izquierda</span><span class="h">Teclado derecha</span>

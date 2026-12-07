@@ -149,7 +149,7 @@ export function groundAt(arena, x, z, s = 1) {
 export const BOT_NAMES = ['Bolita', 'Trueno', 'Pompita', 'Ramón', 'Chispa', 'Nube', 'Guijarro', 'Brasa'];
 
 export const RULES = {
-  winsToChampion: 3,
+  bestOf: [1, 3, 5, 7],   // opciones de «al mejor de N partidas»
   suddenDeathAt: 45,   // segundos de ronda hasta que la arena empieza a encogerse
   shrinkTime: 40,      // segundos que tarda en llegar al mínimo
   minScale: 0.42,

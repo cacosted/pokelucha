@@ -1,4 +1,4 @@
-// Simulación: movimiento, golpes, agarres, especiales, orbes, bots, rondas y sincronización.
+// Simulación: movimiento, golpes, agarres, especiales, orbes, bots, partidas y sincronización.
 import { CREATURES, ARENAS, groundAt, typeMult, RULES, BOT_NAMES, DIFFICULTY } from './data.js';
 import { sfx } from './audio.js';
 
@@ -24,7 +24,7 @@ export const G = {
   hostMissingT: 0,
   lastPresence: new Map(),
   devices: new Map(),
-  prefs: { hz: true, df: 1 },   // ajustes por defecto del anfitrión
+  prefs: { hz: true, df: 1, bo: 3 },   // ajustes por defecto del anfitrión
   hzSeq: 0, hzTimer: 8,
 };
 
@@ -34,7 +34,7 @@ const typeOf = e => CREATURES[e.cr].type;
 const emit = (k, o) => G.fx.push(Object.assign({ k }, o));
 
 export function newMatch(a = 0) {
-  return { ph: 'lobby', s: 1, a, r: [], w: {}, win: null, t: 0, sc: 1, bt: 0, O: [], hs: G.hostSince, hz: !!G.prefs.hz, df: G.prefs.df | 0, E: [] };
+  return { ph: 'lobby', s: 1, a, r: [], w: {}, win: null, t: 0, sc: 1, bt: 0, O: [], hs: G.hostSince, hz: !!G.prefs.hz, df: G.prefs.df | 0, E: [], bo: G.prefs.bo || 3, n: 0 };
 }
 
 export function makeEnt(o) {
@@ -520,14 +520,24 @@ export function canStart() {
   return allEnts().filter(e => !e.removed).length >= 2;
 }
 
+export const winsNeeded = M => Math.ceil(((M && M.bo) || 3) / 2);
+
 export function startMatch() {
   const M = G.M;
-  M.w = {}; M.win = null;
-  startRound();
+  M.w = {}; M.win = null; M.n = 0;
+  startRound(false);
 }
 
-function startRound() {
+// Cada partida nueva (menos la primera) se juega en un estadio al azar distinto del anterior.
+function startRound(newArena = true) {
   const M = G.M;
+  if (newArena && ARENAS.length > 1) {
+    let a;
+    do a = Math.floor(Math.random() * ARENAS.length); while (a === M.a);
+    M.a = a; G.scale = 1;
+    emit('arena', {});
+  }
+  M.n = (M.n | 0) + 1;
   M.r = allEnts().map(e => e.id).slice(0, 16);
   M.ph = 'count'; M.t = 3; M.s++; M.sc = 1; M.O = []; G.orbs = []; G.orbTimer = 7; M.E = []; G.hzTimer = 9;
   onPhase(M);
@@ -549,7 +559,7 @@ function hostTick(dt) {
       M.win = w ? w.id : null;
       if (w) M.w[w.id] = (M.w[w.id] || 0) + 1;
       M.winName = w ? w.name : '';
-      M.ph = w && M.w[w.id] >= RULES.winsToChampion ? 'final' : 'end';
+      M.ph = w && M.w[w.id] >= winsNeeded(M) ? 'final' : 'end';
       M.t = M.ph === 'final' ? 6 : 3.5; M.s++;
       onPhase(M);
     }
@@ -673,14 +683,14 @@ export function onPhase(M) {
       if (i < 0) { setOut(e); e.spec = true; }
       else respawn(e, i);
     }
-    emit('banner', { text: 'Ronda ' + (Object.values(M.w).reduce((s, v) => s + v, 0) + 1), sub: a.name, cls: '' });
+    emit('banner', { text: 'Partida ' + (M.n || 1), sub: a.name, cls: '' });
   } else if (M.ph === 'play') {
     emit('banner', { text: '¡A pelear!', cls: 'go' }); sfx('go');
   } else if (M.ph === 'end') {
-    emit('banner', { text: M.winName ? '¡' + M.winName + ' gana la ronda!' : 'Empate', cls: 'win', sub: 'Siguiente ronda…' });
+    emit('banner', { text: M.winName ? '¡' + M.winName + ' gana la partida!' : 'Nadie sigue en pie', cls: 'win', sub: 'Siguiente partida en otro estadio…' });
     sfx('win');
   } else if (M.ph === 'final') {
-    emit('banner', { text: '¡' + (M.winName || '¿?') + ' es campeón!', cls: 'win', sub: 'Primero en ganar ' + RULES.winsToChampion + ' rondas' });
+    emit('banner', { text: '¡' + (M.winName || '¿?') + ' gana el combate!', cls: 'win', sub: 'Al mejor de ' + (M.bo || 3) + ' partidas' });
     sfx('win');
   } else if (M.ph === 'lobby') {
     G.scale = 1;
@@ -804,6 +814,7 @@ function adoptM(m) {
     win: m.win ? String(m.win) : null, winName: String(m.winName || '').slice(0, 14), t: +m.t || 0,
     sc: Math.max(0.3, Math.min(1, +m.sc || 1)), bt: m.bt | 0, O: Array.isArray(m.O) ? m.O : [], hs: +m.hs || 0,
     hz: !!m.hz, df: Math.max(0, Math.min(2, m.df | 0)), E: cleanEvents(m.E),
+    bo: RULES.bestOf.includes(m.bo | 0) ? m.bo | 0 : 3, n: Math.max(0, m.n | 0),
   };
   G.M = M;
   const t = now();

@@ -1,6 +1,6 @@
 /* global THREE */
 import { CREATURES, ARENAS, TYPES, SLOT_COLORS, RULES, DIFFICULTY } from './data.js';
-import { G, arena, newMatch, makeEnt, localEnts, allEnts, respawn, setBots, canStart, startMatch, onPhase, tick, serialize, ingest, hazardEvents } from './game.js';
+import { G, arena, newMatch, makeEnt, localEnts, allEnts, respawn, setBots, canStart, startMatch, onPhase, tick, serialize, ingest, hazardEvents, winsNeeded } from './game.js';
 import { buildCreature, buildOrb, buildArena } from './models.js';
 import { initInput, readControl, endFrame, touch, connectedPads, anyPadButton, CONTROL_LABELS } from './input.js';
 import { connectRoom, randomCode, roomNameFor } from './net.js';
@@ -58,7 +58,7 @@ const net = { room: null, kind: 'none', sub: null, code: null, pubT: 0, lobbyT: 
 let slots = loadSlots();
 try {
   const p = JSON.parse(localStorage.getItem('pokelucha-prefs') || 'null');
-  if (p) G.prefs = { hz: p.hz !== false, df: Math.max(0, Math.min(2, p.df | 0)) };
+  if (p) G.prefs = { hz: p.hz !== false, df: Math.max(0, Math.min(2, p.df | 0)), bo: RULES.bestOf.includes(p.bo | 0) ? p.bo | 0 : 3 };
 } catch (e) { /* sin almacenamiento */ }
 function savePrefs() { try { localStorage.setItem('pokelucha-prefs', JSON.stringify(G.prefs)); } catch (e) { /* */ } }
 
@@ -245,6 +245,12 @@ $('diffSel').addEventListener('click', e => {
   const b = e.target.closest('[data-df]');
   if (!b || !G.isHost || !G.M) return;
   G.M.df = +b.dataset.df; G.prefs.df = G.M.df; savePrefs(); renderLobby(true);
+});
+$('boSel').innerHTML = RULES.bestOf.map(n => `<button data-bo="${n}">${n}</button>`).join('');
+$('boSel').addEventListener('click', e => {
+  const b = e.target.closest('[data-bo]');
+  if (!b || !G.isHost || !G.M || G.M.ph !== 'lobby') return;
+  G.M.bo = +b.dataset.bo; G.prefs.bo = G.M.bo; savePrefs(); renderLobby(true);
 });
 $('btnStart').onclick = () => {
   if (!G.isHost || !G.M || G.M.ph !== 'lobby') return;
@@ -694,7 +700,7 @@ function updateHUD(dt) {
   if (hudT > 0 || mode === 'menu') return;
   hudT = 0.2;
   const ph = M ? M.ph : 'lobby';
-  $('roundLbl').textContent = !M ? 'Buscando al anfitrión…' : ph === 'lobby' ? 'Calentamiento' : ph === 'play' && M.t > RULES.suddenDeathAt ? 'Muerte súbita: la arena se encoge' : ph === 'play' ? 'Ronda ' + (Object.values(M.w).reduce((s, v) => s + v, 0) + 1) : ph === 'count' ? '¡Preparados!' : 'Fin de la ronda';
+  $('roundLbl').textContent = !M ? 'Buscando al anfitrión…' : ph === 'lobby' ? 'Calentamiento' : ph === 'play' && M.t > RULES.suddenDeathAt ? 'Muerte súbita: la arena se encoge' : ph === 'play' ? `Partida ${M.n || 1} · al mejor de ${M.bo || 3}` : ph === 'count' ? '¡Preparados!' : 'Fin de la partida';
   const tm = $('timer');
   if (M && ph === 'play') { const s = Math.floor(M.t); tm.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); tm.classList.toggle('sd', M.t > RULES.suddenDeathAt); }
   else tm.textContent = '';
@@ -705,7 +711,8 @@ function updateHUD(dt) {
     const e = G.ents.get(id);
     if (!e) return '';
     const w = M && M.w ? (M.w[id] | 0) : 0;
-    const pips = ph === 'lobby' ? '' : '★'.repeat(Math.min(w, RULES.winsToChampion)) + '☆'.repeat(Math.max(0, RULES.winsToChampion - w));
+    const need = winsNeeded(M);
+    const pips = ph === 'lobby' ? '' : '★'.repeat(Math.min(w, need)) + '☆'.repeat(Math.max(0, need - w));
     return `<div class="rrow ${e.out ? 'out' : ''} ${e.local && !e.bot ? 'me' : ''}"><span class="dot" style="background:${colOf(e)}"></span><span class="nm">${esc(e.name)}</span><span class="pips">${pips}</span></div>`;
   }).join('');
 
@@ -728,7 +735,7 @@ function renderLobby(force) {
   $('lobby').classList.toggle('hidden', !show);
   if (!show) return;
   const list = allEnts();
-  const sig = JSON.stringify([G.isHost, M && M.a, M && M.hz, M && M.df, list.map(e => [e.id, e.name, e.cr, e.bot]), net.code, !!M]);
+  const sig = JSON.stringify([G.isHost, M && M.a, M && M.hz, M && M.df, M && M.bo, list.map(e => [e.id, e.name, e.cr, e.bot]), net.code, !!M]);
   if (!force && sig === lobbySig) return;
   lobbySig = sig;
   $('lobbyTitle').textContent = mode === 'online' ? 'Código de sala' : 'Partida local';
@@ -740,7 +747,8 @@ function renderLobby(force) {
   $('lobbyList').innerHTML = list.map(e => `<div><span class="dot" style="display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);background:${colOf(e)}"></span>${esc(e.name)} <i>${esc(CREATURES[e.cr].name)}</i>${e.bot ? ' <i>bot</i>' : ''}${e.local && !e.bot ? ' <i>tú</i>' : ''}</div>`).join('');
   $('hostCtl').classList.toggle('hidden', !G.isHost || !M);
   $('lobbyWait').classList.toggle('hidden', G.isHost);
-  $('lobbyWait').textContent = M ? `Calentad mientras el anfitrión empieza. Peligros: ${M.hz ? 'sí' : 'no'} · Bots: ${DIFFICULTY[M.df | 0].name.toLowerCase()}.` : 'Calentad mientras el anfitrión empieza…';
+  $('lobbyWait').textContent = M ? `Calentad mientras el anfitrión empieza. Al mejor de ${M.bo || 3} · Peligros: ${M.hz ? 'sí' : 'no'} · Bots: ${DIFFICULTY[M.df | 0].name.toLowerCase()}.` : 'Calentad mientras el anfitrión empieza…';
+  for (const b of $('boSel').children) b.classList.toggle('on', !!M && +b.dataset.bo === (M.bo || 3));
   $('btnHz').textContent = M && M.hz ? 'Activados' : 'Desactivados';
   $('btnHz').classList.toggle('lake', !!(M && M.hz));
   for (const b of $('diffSel').children) b.classList.toggle('on', !!M && +b.dataset.df === (M.df | 0));
