@@ -20,8 +20,12 @@ const STRONG = {
   fantasma: ['fantasma'],
 };
 
+// Ventaja de tipos desactivada por ahora: todos los tipos hacen el mismo daño.
+// Para volver a activarla, pon TYPE_ADVANTAGE = true.
+export const TYPE_ADVANTAGE = false;
+
 export function typeMult(att, def) {
-  if (!att || !def) return 1;
+  if (!TYPE_ADVANTAGE || !att || !def) return 1;
   if (STRONG[att] && STRONG[att].includes(def)) return 1.5;
   if (STRONG[def] && STRONG[def].includes(att)) return 0.75;
   return 1;

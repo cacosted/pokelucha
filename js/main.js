@@ -1,5 +1,5 @@
 /* global THREE */
-import { CREATURES, ARENAS, TYPES, SLOT_COLORS, RULES, DIFFICULTY, strongAgainst, weakAgainst } from './data.js';
+import { CREATURES, ARENAS, TYPES, SLOT_COLORS, RULES, DIFFICULTY } from './data.js';
 import { G, arena, newMatch, makeEnt, localEnts, allEnts, respawn, setBots, canStart, startMatch, onPhase, tick, serialize, ingest, hazardEvents } from './game.js';
 import { buildCreature, buildOrb, buildArena } from './models.js';
 import { initInput, readControl, endFrame, touch, connectedPads, anyPadButton, CONTROL_LABELS } from './input.js';
@@ -333,13 +333,6 @@ addEventListener('keydown', e => {
   if (open.length) { open.forEach(m => m.classList.add('hidden')); return; }
   if (mode !== 'menu') setPause(!paused);
 });
-$('typeTable').innerHTML = '<tr><th>Tipo</th><th>Criatura</th><th>Fuerte contra</th><th>Débil ante</th></tr>' +
-  Object.keys(TYPES).map(t => {
-    const b = k => `<span class="badge" style="--t:${TYPES[k].color}">${TYPES[k].name}</span>`;
-    const cr = CREATURES.find(c => c.type === t);
-    return `<tr><td>${b(t)}</td><td>${esc(cr ? cr.name : '')}</td><td>${strongAgainst(t).map(b).join(' ') || '—'}</td><td>${weakAgainst(t).map(b).join(' ') || '—'}</td></tr>`;
-  }).join('');
-
 // ---------- efectos ----------
 const parts = [];
 const pMat = new Map();
