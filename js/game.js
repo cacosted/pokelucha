@@ -1,0 +1,843 @@
+// Simulación: movimiento, golpes, agarres, especiales, orbes, bots, rondas y sincronización.
+import { CREATURES, ARENAS, groundAt, typeMult, RULES, BOT_NAMES, DIFFICULTY } from './data.js';
+import { sfx } from './audio.js';
+
+const SPEED = 6.4, ACC_G = 48, ACC_A = 14, GRAV = 24, JUMP = 8.4, RAD = 0.5;
+const now = () => performance.now() / 1000;
+const r2 = v => Math.round(v * 100) / 100;
+const r1 = v => Math.round(v * 10) / 10;
+
+export const G = {
+  deviceId: Math.random().toString(36).slice(2, 10),
+  isHost: true,
+  online: false,
+  ents: new Map(),
+  M: null,          // estado de la partida (lo decide el anfitrión)
+  orbs: [],         // orbes en el suelo
+  projs: [],        // orbes lanzados por este dispositivo
+  rprojs: [],       // orbes lanzados por otros
+  fx: [],           // eventos para el render/UI
+  scale: 1,
+  myHits: [], hitSeq: 0, seen: new Map(),
+  orbSeq: 0, orbTimer: 6, claimed: new Map(),
+  hostSince: Date.now(),
+  hostMissingT: 0,
+  lastPresence: new Map(),
+  devices: new Map(),
+  prefs: { hz: true, df: 1 },   // ajustes por defecto del anfitrión
+  hzSeq: 0, hzTimer: 8,
+};
+
+export const arena = () => ARENAS[(G.M && G.M.a) || 0];
+const fwd = e => [Math.sin(e.yaw), Math.cos(e.yaw)];
+const typeOf = e => CREATURES[e.cr].type;
+const emit = (k, o) => G.fx.push(Object.assign({ k }, o));
+
+export function newMatch(a = 0) {
+  return { ph: 'lobby', s: 1, a, r: [], w: {}, win: null, t: 0, sc: 1, bt: 0, O: [], hs: G.hostSince, hz: !!G.prefs.hz, df: G.prefs.df | 0, E: [] };
+}
+
+export function makeEnt(o) {
+  return Object.assign({
+    id: '', name: 'Jugador', cr: 0, va: 0, col: 0, local: true, bot: false, ctrl: null,
+    x: 0, y: 2, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, onGround: false,
+    st: 100, dizzy: 0, stun: 0, kbT: 0, regenT: 0, phase: 0, caught: 0,
+    hold: null, holdT: 0, punchCd: 0, pa: 0, arm: 0, kick: 0, spCd: 0, sa: 0, spT: 0, slam: false, dashHit: null,
+    out: false, spec: false, respawnT: 0, prev: {}, lastHitBy: null, lastHitT: -99, ai: null,
+    // render
+    rx: 0, ry: 2, rz: 0, ryaw: 0,
+  }, o);
+}
+
+export function localEnts() { return [...G.ents.values()].filter(e => e.local); }
+export function allEnts() { return [...G.ents.values()]; }
+
+// ---------- utilidades de combate ----------
+function targetsOf(e) {
+  const out = [];
+  for (const o of G.ents.values()) {
+    if (o === e || o.out || o.spec || o.phase > 0) continue;
+    out.push(o);
+  }
+  return out;
+}
+
+export function findHolder(e) {
+  for (const o of G.ents.values()) if (o !== e && !o.out && o.hold === e.id) return o;
+  return null;
+}
+
+function handPos(h) {
+  const [fx, fz] = fwd(h);
+  return [h.x + fx * 0.15, h.y + 1.8, h.z + fz * 0.15];
+}
+
+function sendHit(att, tgt, h) {
+  const hit = { a: att.id, t: tgt.id, d: h.d || 0, k: h.k, s: h.s || 0, ty: typeOf(att), kind: h.kind };
+  const mult = typeMult(hit.ty, typeOf(tgt));
+  hitFx(hit, tgt, mult);
+  if (tgt.local) applyHit(tgt, hit);
+  else G.myHits.push({ q: ++G.hitSeq, at: now(), h: hit });
+}
+
+function hitFx(hit, tgt, mult) {
+  tgt.lastHitBy = hit.a; tgt.lastHitT = now();
+  emit('hit', { x: tgt.x, y: tgt.y + 1, z: tgt.z, kind: hit.kind, ty: hit.ty });
+  if (hit.kind === 'capture') return;
+  if (hit.d > 0 && mult > 1) emit('popup', { x: tgt.x, y: tgt.y + 2.2, z: tgt.z, text: '¡Súper eficaz!', cls: 'good' });
+  else if (hit.d > 0 && mult < 1) emit('popup', { x: tgt.x, y: tgt.y + 2.2, z: tgt.z, text: 'Poco eficaz…', cls: 'meh' });
+}
+
+export function applyHit(e, hit) {
+  if (e.out || e.phase > 0) return;
+  const cr = CREATURES[e.cr];
+  if (hit.kind === 'capture') {
+    if (e.dizzy > 0 && e.caught <= 0) {
+      e.caught = 4.5; e.dizzy = 0; e.st = 0;
+      const h = findHolder(e); if (h && h.local) h.hold = null;
+      emit('popup', { x: e.x, y: e.y + 2.2, z: e.z, text: '¡Atrapado!', cls: 'cap' });
+      sfx('caught');
+      return;
+    }
+    hit = Object.assign({}, hit, { d: 10 });
+  }
+  const mult = typeMult(hit.ty, cr.type);
+  const cm = e.caught > 0 ? 1.7 : 1;
+  e.st -= hit.d * mult;
+  const w = 1 / cr.weight;
+  e.vx = hit.k[0] * cm * w; e.vy = hit.k[1] * cm * Math.sqrt(w); e.vz = hit.k[2] * cm * w;
+  if (e.vy > 0) { e.onGround = false; e.y += 0.05; }
+  e.kbT = 0.4; e.stun = Math.max(e.stun, hit.s); e.regenT = 2.4;
+  if (e.st <= 0 && e.dizzy <= 0 && e.caught <= 0) { e.st = 0; e.dizzy = 3.4; }
+  if (e.hold && (e.dizzy > 0 || e.stun > 0)) dropHold(e);
+}
+
+function dropHold(e) { e.hold = null; e.holdT = 0; }
+
+// ---------- acciones ----------
+function doPunch(e) {
+  e.punchCd = 0.36; e.pa++; e.arm ^= 1; e.punchAnim = 0.25;
+  const [fx, fz] = fwd(e);
+  const sp = Math.hypot(e.vx, e.vz);
+  let dmg = 10, kb = 4, up = 2.2, range = 1.45, kind = 'punch';
+  if (!e.onGround && sp > 2.5) {
+    kind = 'kick'; e.kick = 0.4; dmg = 18; kb = 6.5; up = 3.5; range = 1.75;
+    e.vx += fx * 5; e.vz += fz * 5;
+  }
+  if (e.phase > 0 || e.ghostBuff > 0) dmg *= 1.5;
+  let any = false;
+  for (const o of targetsOf(e)) {
+    const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+    if (d > range + (o.caught > 0 ? 0.3 : 0) || Math.abs(o.y - e.y) > 1.5) continue;
+    if (d > 0.35 && (dx * fx + dz * fz) / d < 0.25) continue;
+    sendHit(e, o, { d: dmg, k: [fx * kb, up, fz * kb], kind });
+    any = true;
+  }
+  sfx(any ? kind : 'whiff');
+}
+
+function tryGrab(e) {
+  for (const orb of G.orbs) {
+    if (Math.hypot(orb.x - e.x, orb.z - e.z) < 1.4) {
+      e.hold = 'orb:' + orb.id; e.holdT = 0;
+      G.claimed.set(orb.id, now());
+      G.orbs = G.orbs.filter(o => o !== orb);
+      sfx('grab');
+      return;
+    }
+  }
+  const [fx, fz] = fwd(e);
+  let best = null, bd = 9;
+  for (const o of targetsOf(e)) {
+    const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+    if (d > 1.6 || Math.abs(o.y - e.y) > 1.6) continue;
+    if (d > 0.6 && (dx * fx + dz * fz) / d < 0.1) continue;
+    if (findHolder(o)) continue;
+    if (d < bd) { bd = d; best = o; }
+  }
+  if (best) { e.hold = best.id; e.holdT = 0; sfx('grab'); }
+}
+
+function release(e, throwIt) {
+  const h = e.hold; e.hold = null; e.holdT = 0;
+  if (!h) return;
+  const [fx, fz] = fwd(e);
+  if (h.startsWith('orb:')) {
+    if (!throwIt) return;
+    const [hx, hy, hz] = handPos(e);
+    G.projs.push({ id: h.slice(4) + '-' + G.deviceId, by: e.id, x: hx, y: hy, z: hz, vx: fx * 17 + e.vx * 0.4, vy: 2, vz: fz * 17 + e.vz * 0.4, life: 2.5, bounced: false });
+    sfx('throw');
+    return;
+  }
+  const t = G.ents.get(h);
+  if (!t || !throwIt) return;
+  const strong = t.dizzy > 0 || t.caught > 0;
+  sendHit(e, t, { d: strong ? 6 : 4, k: [fx * (strong ? 14 : 7), strong ? 7.5 : 3.5, fz * (strong ? 14 : 7)], kind: 'throw' });
+  sfx('throw');
+}
+
+function doSpecial(e) {
+  const type = typeOf(e);
+  e.spCd = 4.5; e.sa++;
+  const [fx, fz] = fwd(e);
+  sfx(type);
+  emit('special', { id: e.id, ty: type });
+  if (type === 'fuego') { e.spT = 0.42; e.dashHit = new Set(); }
+  else if (type === 'agua') {
+    for (const o of targetsOf(e)) {
+      const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+      if (d < 4.8 && d > 0.01 && (dx * fx + dz * fz) / d > 0.75 && Math.abs(o.y - e.y) < 2)
+        sendHit(e, o, { d: 8, k: [fx * 8, 3, fz * 8], kind: 'agua' });
+    }
+  } else if (type === 'planta') {
+    let best = null, bd = 99;
+    for (const o of targetsOf(e)) {
+      const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+      if (d < 7.5 && d > 0.01 && (dx * fx + dz * fz) / d > 0.5 && d < bd) { bd = d; best = o; }
+    }
+    if (best) {
+      const dx = e.x - best.x, dz = e.z - best.z, d = Math.hypot(dx, dz) || 1;
+      const pull = Math.min(9, 2 + d * 1.3);
+      sendHit(e, best, { d: 10, k: [dx / d * pull, 5, dz / d * pull], kind: 'planta' });
+      emit('vine', { from: e.id, to: best.id });
+    }
+  } else if (type === 'electrico') {
+    for (const o of targetsOf(e)) {
+      const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+      if (d < 3 && Math.abs(o.y - e.y) < 2) {
+        const n = d || 1;
+        sendHit(e, o, { d: 15, s: 1.0, k: [dx / n * 3, 2.5, dz / n * 3], kind: 'electrico' });
+      }
+    }
+    emit('ring', { x: e.x, y: e.y + 0.6, z: e.z, r: 3, color: '#ffe14a' });
+  } else if (type === 'fantasma') {
+    e.phase = 1.4; e.ghostBuff = 2.0;
+  } else if (type === 'roca') {
+    e.slam = true;
+    if (e.onGround) { e.vy = 9.5; e.onGround = false; } else e.vy = -14;
+  }
+}
+
+function slamImpact(e) {
+  e.slam = false;
+  for (const o of targetsOf(e)) {
+    const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+    if (d < 3.4 && Math.abs(o.y - e.y) < 1.5) {
+      const n = d || 1;
+      sendHit(e, o, { d: 18, k: [dx / n * 5, 6, dz / n * 5], kind: 'roca' });
+    }
+  }
+  emit('ring', { x: e.x, y: 0.15, z: e.z, r: 3.4, color: '#c9a36b' });
+  sfx('roca');
+}
+
+// ---------- paso de simulación de una entidad local ----------
+export function stepEnt(e, inp, dt) {
+  const cr = CREATURES[e.cr];
+  const edge = k => inp[k] && !e.prev[k];
+  for (const k of ['punchCd', 'spCd', 'stun', 'kbT', 'phase', 'kick', 'spT', 'ghostBuff', 'punchAnim']) if (e[k] > 0) e[k] = Math.max(0, e[k] - dt);
+
+  if (e.out) {
+    e.prev = inp;
+    if (!G.M || G.M.ph === 'lobby') { e.respawnT -= dt; if (e.respawnT <= 0) respawn(e); }
+    return;
+  }
+  if (e.caught > 0) { e.caught -= dt; if (e.caught <= 0) { e.caught = 0; e.st = 50; emit('popup', { x: e.x, y: e.y + 2, z: e.z, text: '¡Se escapó!', cls: 'meh' }); } }
+
+  const holder = findHolder(e);
+  const carried = holder && (e.dizzy > 0 || e.caught > 0);
+  if (carried) {
+    const [hx, hy, hz] = handPos(holder);
+    e.x = hx; e.y = hy; e.z = hz; e.vx = holder.vx || 0; e.vy = 0; e.vz = holder.vz || 0;
+    e.yaw = holder.yaw + Math.PI / 2; e.onGround = false;
+    if (e.dizzy > 0) { e.dizzy -= dt; if (['jump', 'punch', 'grab', 'special'].some(edge)) e.dizzy -= 0.16; if (e.dizzy <= 0) { e.dizzy = 0; e.st = 55; } }
+    e.prev = inp;
+    return;
+  }
+
+  if (e.dizzy > 0) {
+    e.dizzy -= dt;
+    if (['jump', 'punch', 'grab', 'special'].some(edge)) e.dizzy -= 0.14;
+    if (e.dizzy <= 0) { e.dizzy = 0; e.st = 55; }
+  }
+  const canAct = e.dizzy <= 0 && e.stun <= 0 && e.caught <= 0;
+
+  // movimiento
+  let tx = 0, tz = 0;
+  if (canAct && e.spT <= 0) { tx = inp.mx; tz = inp.mz; }
+  let spd = SPEED * cr.speed * (e.hold ? 0.72 : 1) * (e.phase > 0 ? 1.35 : 1);
+  if (holder && !carried) spd *= 0.35;
+  let acc = e.onGround ? ACC_G : ACC_A;
+  if (e.kbT > 0) acc *= 0.25;
+  if (e.caught > 0) acc = e.onGround ? 1.2 : 0;
+  if (e.dizzy > 0) acc = e.onGround ? 10 : 0;
+  const dvx = tx * spd - e.vx, dvz = tz * spd - e.vz, dl = Math.hypot(dvx, dvz), mx = acc * dt;
+  if (dl > mx) { e.vx += dvx / dl * mx; e.vz += dvz / dl * mx; } else { e.vx += dvx; e.vz += dvz; }
+  if (holder && !carried) {
+    const [fx, fz] = fwd(holder);
+    e.vx += (holder.x + fx * 1.05 - e.x) * 30 * dt;
+    e.vz += (holder.z + fz * 1.05 - e.z) * 30 * dt;
+  }
+  if ((tx || tz) && canAct) {
+    const want = Math.atan2(tx, tz);
+    let da = want - e.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
+    e.yaw += da * Math.min(1, dt * 14);
+  }
+
+  if (canAct) {
+    if (edge('jump') && e.onGround) { e.vy = JUMP; e.onGround = false; sfx('jump'); }
+    if (edge('punch') && e.punchCd <= 0 && !e.hold) doPunch(e);
+    if (edge('grab') && !e.hold) tryGrab(e);
+    if (edge('special') && e.spCd <= 0 && !e.hold) doSpecial(e);
+  }
+  if (e.hold && !inp.grab) release(e, canAct);
+  if (e.hold && !e.hold.startsWith('orb:')) {
+    e.holdT += dt;
+    const t = G.ents.get(e.hold);
+    if (!t || t.out) dropHold(e);
+    else if (t.dizzy <= 0 && t.caught <= 0 && e.holdT > 1.1) dropHold(e);
+  }
+
+  // especiales en curso
+  if (e.spT > 0 && typeOf(e) === 'fuego') {
+    const [fx, fz] = fwd(e);
+    e.vx = fx * 15; e.vz = fz * 15;
+    for (const o of targetsOf(e)) {
+      if (e.dashHit.has(o.id)) continue;
+      if (Math.hypot(o.x - e.x, o.z - e.z) < 1.25 && Math.abs(o.y - e.y) < 1.4) {
+        e.dashHit.add(o.id);
+        sendHit(e, o, { d: 20, k: [fx * 7, 4, fz * 7], kind: 'fuego' });
+      }
+    }
+    if (Math.random() < 0.6) emit('trail', { x: e.x, y: e.y + 0.6, z: e.z, color: '#ff8a2a' });
+  }
+
+  // gravedad e integración
+  const prevY = e.y;
+  const grav = typeOf(e) === 'fantasma' ? GRAV * 0.82 : GRAV;
+  e.vy -= grav * dt;
+  e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
+
+  const g = groundAt(arena(), e.x, e.z, G.scale);
+  if (g !== null && e.y <= g && prevY >= g - 0.45) {
+    if (!e.onGround && e.vy < -7) sfx('land');
+    e.y = g; e.vy = 0;
+    if (!e.onGround && e.slam) slamImpact(e);
+    e.onGround = true;
+  } else if (g === null || e.y > g + 0.01) {
+    e.onGround = false;
+  }
+  if (e.caught > 0 && e.onGround) { e.vx *= Math.pow(0.6, dt); e.vz *= Math.pow(0.6, dt); }
+
+  // pilares
+  const s = G.scale;
+  for (const p of arena().pillars) {
+    if (e.y > p.h) continue;
+    const px = p.x * s, pz = p.z * s, pr = p.r * s + RAD;
+    const dx = e.x - px, dz = e.z - pz, d = Math.hypot(dx, dz);
+    if (d < pr && d > 0.0001) {
+      const nx = dx / d, nz = dz / d;
+      e.x = px + nx * pr; e.z = pz + nz * pr;
+      const vn = e.vx * nx + e.vz * nz;
+      if (vn < 0) { e.vx -= vn * nx; e.vz -= vn * nz; }
+    }
+  }
+  // separación entre criaturas
+  for (const o of G.ents.values()) {
+    if (o === e || o.out || o.spec || o.phase > 0 || e.phase > 0 || o.hold === e.id || e.hold === o.id) continue;
+    if (Math.abs(o.y - e.y) > 1.2) continue;
+    const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz);
+    if (d < 1.0 && d > 0.0001) {
+      const push = (1.0 - d) * (o.local ? 0.5 : 0.8);
+      e.x += dx / d * push; e.z += dz / d * push;
+    }
+  }
+
+  if (e.y < -3.5) setOut(e);
+
+  e.regenT -= dt;
+  if (e.regenT <= 0 && e.dizzy <= 0 && e.caught <= 0) e.st = Math.min(100, e.st + 9 * dt);
+  e.prev = inp;
+}
+
+function setOut(e) {
+  e.out = true; e.respawnT = 1.6; e.vx = e.vy = e.vz = 0;
+  e.dizzy = 0; e.caught = 0; e.stun = 0; e.phase = 0; e.slam = false;
+  if (e.hold) dropHold(e);
+}
+
+export function respawn(e, idx) {
+  const a = arena();
+  const sp = idx === undefined ? a.spawns[Math.floor(Math.random() * a.spawns.length)] : a.spawns[idx % a.spawns.length];
+  const s = G.M && G.M.ph === 'play' ? G.scale : 1;
+  e.x = sp[0] * s + (idx === undefined ? (Math.random() - 0.5) : 0); e.z = sp[1] * s; e.y = idx === undefined ? 3.5 : 0.01;
+  e.vx = e.vy = e.vz = 0; e.yaw = Math.atan2(-sp[0], -sp[1]);
+  e.out = false; e.spec = false; e.st = 100; e.dizzy = 0; e.stun = 0; e.caught = 0; e.phase = 0; e.hold = null;
+  e.kbT = 0; e.spT = 0; e.slam = false; e.spCd = 0; e.punchCd = 0;
+  e.rx = e.x; e.ry = e.y; e.rz = e.z; e.ryaw = e.yaw;
+}
+
+// ---------- orbes lanzados ----------
+function stepProjs(dt) {
+  for (const p of G.projs) {
+    p.life -= dt;
+    p.vy -= 18 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    for (const o of G.ents.values()) {
+      if (o.id === p.by || o.out || o.spec || o.phase > 0) continue;
+      const d = Math.hypot(o.x - p.x, (o.y + 0.8 - p.y) * 0.8, o.z - p.z);
+      if (d < 1.1) {
+        const att = G.ents.get(p.by) || { id: p.by, cr: 0 };
+        const n = Math.hypot(p.vx, p.vz) || 1;
+        if (o.dizzy > 0 && o.caught <= 0) sendHit(att, o, { d: 0, k: [0, 2, 0], kind: 'capture' });
+        else sendHit(att, o, { d: 10, k: [p.vx / n * 5, 3, p.vz / n * 5], kind: 'orb' });
+        p.life = 0;
+        break;
+      }
+    }
+    const g = groundAt(arena(), p.x, p.z, G.scale);
+    if (p.life > 0 && g !== null && p.y <= g + 0.25 && p.vy < 0) {
+      if (p.bounced) p.life = 0; else { p.bounced = true; p.vy = -p.vy * 0.45; p.y = g + 0.25; p.vx *= 0.6; p.vz *= 0.6; }
+    }
+    if (p.y < -4) p.life = 0;
+    if (p.life <= 0) emit('poof', { x: p.x, y: p.y, z: p.z });
+  }
+  G.projs = G.projs.filter(p => p.life > 0);
+}
+
+// ---------- bots ----------
+function edgeDist(x, z, dx, dz) {
+  for (let d = 0.75; d < 14; d += 0.75) if (groundAt(arena(), x + dx * d, z + dz * d, G.scale) === null) return d;
+  return 14;
+}
+
+function botInput(e, dt) {
+  const inp = { mx: 0, mz: 0, jump: false, punch: false, grab: false, special: false };
+  const df = G.M ? Math.max(0, Math.min(2, G.M.df | 0)) : 1, D = DIFFICULTY[df];
+  if (!e.ai || e.ai.df !== df) e.ai = { t: 0, tgt: null, df, skill: D.skill[0] + Math.random() * (D.skill[1] - D.skill[0]), careless: false };
+  const ai = e.ai;
+  if (e.dizzy > 0 || e.caught > 0) { inp.punch = Math.random() < D.mash && !e.prev.punch; return inp; }
+  ai.t -= dt;
+  let tgt = ai.tgt && G.ents.get(ai.tgt);
+  if (!tgt || tgt.out || tgt.spec || ai.t <= 0) {
+    ai.t = D.think[0] + Math.random() * (D.think[1] - D.think[0]);
+    ai.careless = Math.random() > D.edgeCare;
+    let best = null, bd = 1e9;
+    for (const o of G.ents.values()) {
+      if (o === e || o.out || o.spec) continue;
+      const d = Math.hypot(o.x - e.x, o.z - e.z) + (o.bot ? 1 : 0) + Math.random() * 4;
+      if (d < bd) { bd = d; best = o; }
+    }
+    tgt = best; ai.tgt = best && best.id;
+  }
+  let mx = 0, mz = 0;
+  const go = (x, z) => { const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz) || 1; mx = dx / d; mz = dz / d; return d; };
+
+  if (e.hold) {
+    inp.grab = true;
+    if (e.hold.startsWith('orb:')) {
+      if (tgt) {
+        const d = go(tgt.x, tgt.z);
+        const [fx, fz] = fwd(e);
+        if (d < 9 && ((tgt.x - e.x) * fx + (tgt.z - e.z) * fz) / d > 0.9) inp.grab = false;
+        if (d < 3) { mx = -mx; mz = -mz; }
+      } else inp.grab = false;
+    } else {
+      let bestDir = null, bd = 99;
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+        const d = edgeDist(e.x, e.z, dx, dz);
+        if (d < bd) { bd = d; bestDir = [dx, dz]; }
+      }
+      mx = bestDir[0]; mz = bestDir[1];
+      const t = G.ents.get(e.hold);
+      const [fx, fz] = fwd(e);
+      const facing = fx * mx + fz * mz > 0.85;
+      if ((bd < 2.6 && facing) || (t && t.dizzy <= 0 && t.caught <= 0 && e.holdT > 0.8) || e.holdT > 4) inp.grab = false;
+    }
+  } else {
+    const orb = G.orbs.find(o => Math.hypot(o.x - e.x, o.z - e.z) < 6);
+    if (orb && Math.random() < 0.7 && !(tgt && (tgt.dizzy > 0) && Math.hypot(tgt.x - e.x, tgt.z - e.z) < 4)) {
+      const d = go(orb.x, orb.z);
+      if (d < 1.2) inp.grab = true;
+    } else if (tgt) {
+      const d = go(tgt.x, tgt.z);
+      if (tgt.dizzy > 0 || tgt.caught > 0) {
+        if (d < 1.3 && !findHolder(tgt)) inp.grab = true;
+      } else {
+        if (d < 1.0) { mx *= 0.2; mz *= 0.2; }
+        if (d < 1.5 && Math.random() < dt * D.punch * ai.skill) inp.punch = true;
+        if (e.spCd <= 0 && Math.random() < dt * D.special * ai.skill) {
+          const ty = typeOf(e);
+          if ((ty === 'agua' && d < 4.5) || (ty === 'planta' && d > 2.5 && d < 7) || (ty === 'electrico' && d < 2.6) ||
+              (ty === 'fuego' && d > 1.5 && d < 6) || (ty === 'roca' && d < 3) || (ty === 'fantasma' && e.st < 60)) inp.special = true;
+        }
+        if (tgt.y > e.y + 0.6 || Math.random() < dt * 0.25) inp.jump = true;
+        if (d > 3 && Math.random() < dt * 0.4) inp.jump = true; // patada voladora de vez en cuando
+        if (!e.onGround && d < 2 && e.vy < 0) inp.punch = true;
+      }
+    }
+  }
+  // no caerse sola
+  if ((mx || mz) && !ai.careless && !(e.hold && !e.hold.startsWith('orb:'))) {
+    const ahead = groundAt(arena(), e.x + mx * 1.6, e.z + mz * 1.6, G.scale);
+    if (ahead === null) {
+      let best = null, bs = -9;
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+        if (groundAt(arena(), e.x + dx * 1.8, e.z + dz * 1.8, G.scale) === null) continue;
+        const sc = dx * mx + dz * mz;
+        if (sc > bs) { bs = sc; best = [dx, dz]; }
+      }
+      if (best) { mx = best[0]; mz = best[1]; } else { mx = -e.x; mz = -e.z; const n = Math.hypot(mx, mz) || 1; mx /= n; mz /= n; }
+    }
+  }
+  // un poco de torpeza
+  inp.mx = mx * D.move; inp.mz = mz * D.move;
+  if (inp.punch && e.prev.punch) inp.punch = false;
+  if (inp.jump && e.prev.jump) inp.jump = false;
+  if (inp.special && e.prev.special) inp.special = false;
+  if (inp.grab && !e.hold && e.prev.grab) inp.grab = false;
+  return inp;
+}
+
+export function setBots(n) {
+  const bots = localEnts().filter(e => e.bot);
+  while (bots.length > n) { const b = bots.pop(); G.ents.delete(b.id); }
+  let i = 0;
+  while (bots.length < n) {
+    while (G.ents.has('bot' + i + '-' + G.deviceId)) i++;
+    const cr = Math.floor(Math.random() * CREATURES.length);
+    const b = makeEnt({ id: 'bot' + i + '-' + G.deviceId, bot: true, name: BOT_NAMES[i % BOT_NAMES.length], cr, va: Math.random() < 0.15 ? 1 : 0, col: 7 });
+    G.ents.set(b.id, b); bots.push(b);
+    if (G.M && G.M.ph === 'play') { b.out = true; b.spec = true; } else respawn(b);
+  }
+  if (G.M) G.M.bt = n;
+}
+
+// ---------- partida (anfitrión) ----------
+export function canStart() {
+  return allEnts().filter(e => !e.removed).length >= 2;
+}
+
+export function startMatch() {
+  const M = G.M;
+  M.w = {}; M.win = null;
+  startRound();
+}
+
+function startRound() {
+  const M = G.M;
+  M.r = allEnts().map(e => e.id).slice(0, 16);
+  M.ph = 'count'; M.t = 3; M.s++; M.sc = 1; M.O = []; G.orbs = []; G.orbTimer = 7; M.E = []; G.hzTimer = 9;
+  onPhase(M);
+}
+
+function hostTick(dt) {
+  const M = G.M;
+  if (M.ph === 'count') {
+    M.t -= dt;
+    if (M.t <= 0) { M.ph = 'play'; M.t = 0; M.s++; onPhase(M); }
+  } else if (M.ph === 'play') {
+    M.t += dt;
+    const sd = M.t - RULES.suddenDeathAt;
+    M.sc = sd > 0 ? Math.max(RULES.minScale, 1 - (1 - RULES.minScale) * Math.min(1, sd / RULES.shrinkTime)) : 1;
+    const roster = M.r.map(id => G.ents.get(id)).filter(Boolean);
+    const alive = roster.filter(e => !e.out && !e.spec);
+    if ((M.r.length > 1 && alive.length <= 1) || alive.length === 0) {
+      const w = alive[0];
+      M.win = w ? w.id : null;
+      if (w) M.w[w.id] = (M.w[w.id] || 0) + 1;
+      M.winName = w ? w.name : '';
+      M.ph = w && M.w[w.id] >= RULES.winsToChampion ? 'final' : 'end';
+      M.t = M.ph === 'final' ? 6 : 3.5; M.s++;
+      onPhase(M);
+    }
+  } else if (M.ph === 'end') {
+    M.t -= dt; if (M.t <= 0) startRound();
+  } else if (M.ph === 'final') {
+    M.t -= dt;
+    if (M.t <= 0) { M.ph = 'lobby'; M.w = {}; M.win = null; M.t = 0; M.s++; M.sc = 1; onPhase(M); }
+  }
+  hostHazards(dt);
+  // orbes
+  if (M.ph === 'play' || M.ph === 'lobby') {
+    G.orbTimer -= dt;
+    if (G.orbTimer <= 0) {
+      G.orbTimer = 9 + Math.random() * 5;
+      if (G.orbs.length < 2) {
+        for (let tries = 0; tries < 30; tries++) {
+          const x = (Math.random() - 0.5) * 24, z = (Math.random() - 0.5) * 24;
+          const s = G.scale;
+          if (groundAt(arena(), x, z, s) !== null && groundAt(arena(), x * 1.25, z * 1.25, s) !== null &&
+              !arena().pillars.some(p => Math.hypot(p.x * s - x, p.z * s - z) < p.r * s + 1)) {
+            G.orbs.push({ id: ++G.orbSeq, x, z, y: 0 });
+            emit('popup', { x, y: 1.6, z, text: '¡Orbe!', cls: 'orb' });
+            break;
+          }
+        }
+      }
+    }
+  }
+  // reclamos de orbes por otros dispositivos
+  for (const e of G.ents.values()) {
+    if (e.hold && e.hold.startsWith('orb:')) { const id = +e.hold.slice(4); G.orbs = G.orbs.filter(o => o.id !== id); }
+  }
+  // orbes que se quedan sin suelo
+  G.orbs = G.orbs.filter(o => groundAt(arena(), o.x, o.z, G.scale) !== null);
+  M.O = G.orbs.map(o => [o.id, r2(o.x), r2(o.z)]);
+}
+
+// ---------- peligros de los estadios ----------
+// El anfitrión los crea y los publica en M.E; cada dispositivo los aplica a sus propias criaturas.
+const HZ_KINDS = ['spout', 'wind', 'meteor'];
+function cleanEvents(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 6).filter(ev => ev && HZ_KINDS.includes(ev.k)).map(ev => ({
+    id: ev.id | 0, k: ev.k, x: +ev.x || 0, z: +ev.z || 0, r: Math.min(4, +ev.r || 0),
+    dx: +ev.dx || 0, dz: +ev.dz || 0, w: Math.max(0, +ev.w || 0), a: Math.max(0, +ev.a || 0),
+  }));
+}
+export function hazardEvents() { return G.M && Array.isArray(G.M.E) ? G.M.E : []; }
+
+function groundPointNear() {
+  const a = arena(), s = G.scale;
+  const alive = allEnts().filter(e => !e.out && !e.spec);
+  for (let i = 0; i < 40; i++) {
+    let x, z;
+    if (alive.length && Math.random() < 0.6) {
+      const t = alive[Math.floor(Math.random() * alive.length)];
+      x = t.x + (Math.random() - 0.5) * 3; z = t.z + (Math.random() - 0.5) * 3;
+    } else { x = (Math.random() - 0.5) * 24; z = (Math.random() - 0.5) * 24; }
+    if (groundAt(a, x, z, s) !== null) return [r2(x), r2(z)];
+  }
+  return [0, 0];
+}
+
+function spawnHazard() {
+  const M = G.M, id = () => ++G.hzSeq;
+  const k = arena().id;
+  if (k === 'lago') {
+    const n = M.ph === 'play' && M.t > 30 ? 2 : 1;
+    for (let i = 0; i < n; i++) { const [x, z] = groundPointNear(); M.E.push({ id: id(), k: 'spout', x, z, r: 2.2, dx: 0, dz: 0, w: 1.8 + i * 0.6, a: 0.5 }); }
+  } else if (k === 'islas') {
+    const ang = Math.random() * Math.PI * 2;
+    M.E.push({ id: id(), k: 'wind', x: 0, z: 0, r: 0, dx: r2(Math.cos(ang)), dz: r2(Math.sin(ang)), w: 1.6, a: 3.2 });
+  } else if (k === 'crater') {
+    for (let i = 0; i < 3; i++) { const [x, z] = groundPointNear(); M.E.push({ id: id(), k: 'meteor', x, z, r: 1.9, dx: 0, dz: 0, w: 1.6 + i * 0.4, a: 0.3 }); }
+  }
+}
+
+function hostHazards(dt) {
+  const M = G.M;
+  if (!Array.isArray(M.E)) M.E = [];
+  if (!M.hz || !(M.ph === 'play' || M.ph === 'lobby')) { M.E = []; return; }
+  G.hzTimer -= dt;
+  if (G.hzTimer <= 0) { G.hzTimer = (M.ph === 'lobby' ? 11 : 7) + Math.random() * 5; spawnHazard(); }
+  for (const ev of M.E) { if (ev.w > 0) ev.w = Math.max(0, r2(ev.w - dt)); else ev.a = r2(ev.a - dt); }
+  M.E = M.E.filter(ev => ev.w > 0 || ev.a > 0);
+}
+
+function applyHazards(dt) {
+  for (const ev of hazardEvents()) {
+    if (ev.w > 0) continue;
+    for (const e of localEnts()) {
+      if (e.out || e.spec || e.phase > 0) continue;
+      if (ev.k === 'wind') {
+        const h = findHolder(e);
+        if (h && (e.dizzy > 0 || e.caught > 0)) continue;
+        const f = e.onGround ? 2.8 : 4.2;
+        e.x += ev.dx * f * dt; e.z += ev.dz * f * dt;
+        continue;
+      }
+      if (!e.hz) e.hz = new Set();
+      if (e.hz.has(ev.id)) continue;
+      const dx = e.x - ev.x, dz = e.z - ev.z, d = Math.hypot(dx, dz);
+      if (d > ev.r || e.y > 1.6) continue;
+      e.hz.add(ev.id);
+      if (e.hz.size > 40) e.hz = new Set([ev.id]);
+      const n = d || 1;
+      if (ev.k === 'spout') applyHit(e, { a: 'hazard', t: e.id, d: 8, k: [dx / n * 3, 14, dz / n * 3], s: 0, ty: null, kind: 'hazard' });
+      else applyHit(e, { a: 'hazard', t: e.id, d: 20, k: [dx / n * 7, 6, dz / n * 7], s: 0, ty: null, kind: 'hazard' });
+    }
+  }
+}
+
+// Lo ejecutan todos al cambiar de fase.
+export function onPhase(M) {
+  const a = arena();
+  if (M.ph === 'count') {
+    G.scale = 1; G.projs = [];
+    for (const e of localEnts()) {
+      const i = M.r.indexOf(e.id);
+      if (i < 0) { setOut(e); e.spec = true; }
+      else respawn(e, i);
+    }
+    emit('banner', { text: 'Ronda ' + (Object.values(M.w).reduce((s, v) => s + v, 0) + 1), sub: a.name, cls: '' });
+  } else if (M.ph === 'play') {
+    emit('banner', { text: '¡A pelear!', cls: 'go' }); sfx('go');
+  } else if (M.ph === 'end') {
+    emit('banner', { text: M.winName ? '¡' + M.winName + ' gana la ronda!' : 'Empate', cls: 'win', sub: 'Siguiente ronda…' });
+    sfx('win');
+  } else if (M.ph === 'final') {
+    emit('banner', { text: '¡' + (M.winName || '¿?') + ' es campeón!', cls: 'win', sub: 'Primero en ganar ' + RULES.winsToChampion + ' rondas' });
+    sfx('win');
+  } else if (M.ph === 'lobby') {
+    G.scale = 1;
+    for (const e of localEnts()) if (e.out || e.spec) respawn(e);
+    emit('banner', { text: 'Calentamiento', cls: '', sub: '' });
+  }
+}
+
+// ---------- red: serializar y leer ----------
+function flags(e) {
+  return (e.dizzy > 0 ? 1 : 0) | (e.out ? 2 : 0) | (e.phase > 0 ? 4 : 0) | (e.caught > 0 ? 8 : 0) |
+    (e.stun > 0 ? 16 : 0) | (e.onGround ? 32 : 0) | (e.kick > 0 ? 64 : 0) | (e.spec ? 128 : 0) |
+    (e.slam ? 256 : 0) | (e.spT > 0 ? 512 : 0);
+}
+
+export function serialize() {
+  const t = now();
+  G.myHits = G.myHits.filter(h => t - h.at < 0.9);
+  const E = localEnts().map(e => [e.id, e.cr, e.va, e.col, e.name, r2(e.x), r2(e.y), r2(e.z), r1(e.vx), r1(e.vy), r1(e.vz), r2(e.yaw), Math.round(e.st), flags(e), e.hold || 0, e.pa, e.sa, e.bot ? 1 : 0]);
+  let H = G.myHits.map(({ q, h }) => [q, h.a, h.t, r1(h.d), r1(h.k[0]), r1(h.k[1]), r1(h.k[2]), r1(h.s), h.ty, h.kind]);
+  const T = G.projs.map(p => [p.id, r2(p.x), r2(p.y), r2(p.z)]);
+  const out = { g: 'gresca', v: 1, d: G.deviceId, E, H, T, M: G.isHost ? G.M : null };
+  while (JSON.stringify(out).length > 3900 && out.H.length) out.H.shift();
+  return out;
+}
+
+export function ingest(peers, dt) {
+  const t = now();
+  const seenEnts = new Set();
+  let hostM = null, hostD = null, hostHs = Infinity;
+  const devs = [];
+  for (const p of peers) {
+    if (p.sameTab) continue;
+    const pr = p.presence;
+    if (!pr || pr.g !== 'gresca' || typeof pr.d !== 'string') continue;
+    devs.push(pr.d);
+    const changed = G.lastPresence.get(p.peer) !== pr;
+    G.lastPresence.set(p.peer, pr);
+    for (const a of (Array.isArray(pr.E) ? pr.E : []).slice(0, 12)) {
+      if (!Array.isArray(a) || typeof a[0] !== 'string') continue;
+      const id = a[0];
+      let e = G.ents.get(id);
+      if (e && e.local) continue;
+      seenEnts.add(id);
+      if (!e) {
+        e = makeEnt({ id, local: false });
+        e.x = e.rx = +a[5] || 0; e.y = e.ry = +a[6] || 0; e.z = e.rz = +a[7] || 0;
+        G.ents.set(id, e);
+      }
+      if (changed || !e.nt) {
+        e.cr = Math.max(0, Math.min(CREATURES.length - 1, a[1] | 0)); e.va = a[2] ? 1 : 0; e.col = (a[3] | 0) % 8;
+        e.name = String(a[4] || 'Jugador').slice(0, 14);
+        e.nx = +a[5] || 0; e.ny = +a[6] || 0; e.nz = +a[7] || 0;
+        e.vx = +a[8] || 0; e.vy = +a[9] || 0; e.vz = +a[10] || 0; e.nyaw = +a[11] || 0;
+        e.st = +a[12] || 0;
+        const f = a[13] | 0;
+        e.dizzy = f & 1 ? 1 : 0; e.out = !!(f & 2); e.phase = f & 4 ? 1 : 0; e.caught = f & 8 ? 1 : 0;
+        e.stun = f & 16 ? 1 : 0; e.onGround = !!(f & 32); e.kick = f & 64 ? 1 : 0; e.spec = !!(f & 128);
+        e.slam = !!(f & 256); e.spT = f & 512 ? 1 : 0;
+        e.hold = typeof a[14] === 'string' ? a[14] : null;
+        if (a[15] !== e.pa) { if (e.nt) e.arm ^= 1; e.pa = a[15]; e.punchAnim = e.nt ? 0.25 : 0; }
+        e.sa = a[16]; e.bot = !!a[17]; e.dev = pr.d;
+        e.nt = t;
+      }
+    }
+    if (changed) {
+      for (const h of (Array.isArray(pr.H) ? pr.H : [])) {
+        if (!Array.isArray(h)) continue;
+        const key = pr.d + ':' + h[0];
+        if (G.seen.has(key)) continue;
+        G.seen.set(key, t);
+        const hit = { a: String(h[1]), t: String(h[2]), d: +h[3] || 0, k: [+h[4] || 0, +h[5] || 0, +h[6] || 0], s: Math.min(2, +h[7] || 0), ty: String(h[8]), kind: String(h[9]) };
+        const tgt = G.ents.get(hit.t);
+        if (!tgt) continue;
+        const ctype = CREATURES[tgt.cr].type;
+        hitFx(hit, tgt, typeMult(hit.ty, ctype));
+        if (tgt.local) applyHit(tgt, hit);
+      }
+      G.rprojs = G.rprojs.filter(r => r.d !== pr.d);
+      for (const pj of (Array.isArray(pr.T) ? pr.T : []).slice(0, 6)) G.rprojs.push({ d: pr.d, id: String(pj[0]), x: +pj[1] || 0, y: +pj[2] || 0, z: +pj[3] || 0 });
+    }
+    if (pr.M && typeof pr.M === 'object') {
+      const hs = +pr.M.hs || 0;
+      if (hs < hostHs) { hostHs = hs; hostM = pr.M; hostD = pr.d; }
+    }
+  }
+  // quitar entidades remotas que ya no están
+  for (const [id, e] of G.ents) if (!e.local && !seenEnts.has(id)) G.ents.delete(id);
+  for (const [k, v] of G.seen) if (t - v > 5) G.seen.delete(k);
+  const livePeers = new Set(peers.map(p => p.peer));
+  for (const k of G.lastPresence.keys()) if (!livePeers.has(k)) G.lastPresence.delete(k);
+  G.rprojs = G.rprojs.filter(r => devs.includes(r.d));
+
+  // ¿quién manda?
+  if (G.isHost) {
+    if (hostM && hostHs < G.hostSince) { G.isHost = false; setBots(0); adoptM(hostM); }
+  } else if (hostM) {
+    G.hostMissingT = 0;
+    adoptM(hostM);
+  } else {
+    G.hostMissingT += dt;
+    if (G.hostMissingT > 2.5) {
+      const lowest = [...devs, G.deviceId].sort()[0];
+      if (lowest === G.deviceId) {
+        G.isHost = true; G.hostSince = Date.now();
+        const a = G.M ? G.M.a : 0;
+        G.M = newMatch(a);
+        onPhase(G.M);
+        emit('toast', { text: 'El anfitrión se fue. Ahora mandas tú.' });
+      }
+    }
+  }
+}
+
+function adoptM(m) {
+  const prev = G.M;
+  const a = Math.max(0, Math.min(ARENAS.length - 1, m.a | 0));
+  const M = {
+    ph: ['lobby', 'count', 'play', 'end', 'final'].includes(m.ph) ? m.ph : 'lobby',
+    s: m.s | 0, a, r: Array.isArray(m.r) ? m.r.map(String) : [], w: m.w && typeof m.w === 'object' ? m.w : {},
+    win: m.win ? String(m.win) : null, winName: String(m.winName || '').slice(0, 14), t: +m.t || 0,
+    sc: Math.max(0.3, Math.min(1, +m.sc || 1)), bt: m.bt | 0, O: Array.isArray(m.O) ? m.O : [], hs: +m.hs || 0,
+    hz: !!m.hz, df: Math.max(0, Math.min(2, m.df | 0)), E: cleanEvents(m.E),
+  };
+  G.M = M;
+  const t = now();
+  for (const [id, ts] of G.claimed) if (t - ts > 2) G.claimed.delete(id);
+  G.orbs = M.O.filter(o => Array.isArray(o) && !G.claimed.has(o[0])).map(o => ({ id: o[0], x: +o[1] || 0, z: +o[2] || 0, y: 0 }));
+  if (!prev || prev.a !== M.a) emit('arena', {});
+  if (!prev || prev.s !== M.s) onPhase(M);
+}
+
+// ---------- tick principal de la simulación ----------
+export function tick(dt, inputs) {
+  if (G.isHost) hostTick(dt);
+  applyHazards(dt);
+  if (G.M) {
+    const target = G.M.sc || 1;
+    G.scale += (target - G.scale) * Math.min(1, dt * 4);
+  }
+  const frozen = G.M && G.M.ph === 'count';
+  for (const e of localEnts()) {
+    const inp = frozen ? { mx: 0, mz: 0 } : e.bot ? botInput(e, dt) : (inputs.get(e.id) || { mx: 0, mz: 0 });
+    stepEnt(e, inp, dt);
+  }
+  stepProjs(dt);
+  // entidades remotas: suavizado hacia su último estado conocido
+  const t = now();
+  for (const e of G.ents.values()) {
+    if (e.local || e.nt === undefined) continue;
+    const age = Math.min(0.15, t - e.nt);
+    const tx = e.nx + e.vx * age, ty = e.ny + (e.onGround ? 0 : e.vy * age), tz = e.nz + e.vz * age;
+    const k = 1 - Math.exp(-dt * 16);
+    if (Math.hypot(tx - e.x, tz - e.z) > 4) { e.x = tx; e.y = ty; e.z = tz; }
+    else { e.x += (tx - e.x) * k; e.y += (ty - e.y) * k; e.z += (tz - e.z) * k; }
+    let da = e.nyaw - e.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
+    e.yaw += da * k;
+    if (e.punchAnim > 0) e.punchAnim -= dt;
+  }
+}
