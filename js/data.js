@@ -1,4 +1,4 @@
-// Datos del juego: tipos elementales, criaturas originales y arenas.
+// Datos del juego: tipos elementales, criaturas originales, arenas y objetos.
 // Todas las criaturas, nombres y diseños de este archivo son originales de este proyecto fan.
 
 export const TYPES = {
@@ -97,6 +97,9 @@ const FICHA = {
   topacio: { reach: 3, long: 'Salta y cae aplastando el suelo: golpea y lanza por los aires a todos los que estén a su alrededor. Si ya está en el aire, cae en picado.', tip: 'Úsalo en el centro de una pelea; en el aire funciona al instante.' },
 };
 for (const c of CREATURES) Object.assign(c, FICHA[c.id]);
+// Grito de cada criatura (sale al hacer una burla)
+const CRY = { brasadillo: '¡Brasa, brasa!', ajolin: '¡Ajo-lííín!', capibrote: '¡Capi… brote!', chispinguino: '¡Chis-pin!', bostezo: '¡Bos-te-zooo…!', topacio: '¡To-pa-cio!' };
+for (const c of CREATURES) c.cry = CRY[c.id] || '¡' + c.name + '!';
 
 // Valor 1-5 para las barras de la ficha
 export function statPips(c) {
@@ -110,39 +113,72 @@ export function statPips(c) {
 
 export const SLOT_COLORS = ['#ff5d4d', '#2f8cff', '#2fbf5a', '#ffb81f', '#b05cff', '#ff7ac2', '#14c4c4', '#8a8f9e'];
 
-// Formas de suelo (todas con la cara superior a y=0):
+// Formas de suelo (cara superior a y=0, salvo los bloques, que son más altos):
 //  cyl: disco {x,z,r} · box: {x,z,w,d} · ring: anillo {x,z,r,ri}
+//  mv: plataforma que se balancea {amp, per} a lo largo de x (cuelga de cadenas)
+//  blocks: ruinas altas {x,z,w,d,h} a las que se trepa (mantén agarrar contra la pared)
 export const ARENAS = [
   {
     id: 'lago', name: 'Estadio del Lago', hazard: 'agua',
     desc: 'Campo redondo sobre el lago. Peligro: trombas de agua que te lanzan por los aires.',
+    tip: 'Si caes cerca del borde, mantén agarrar para colgarte. En el agua aún puedes nadar a la orilla.',
     shapes: [{ k: 'cyl', x: 0, z: 0, r: 10.5 }],
-    pillars: [],
+    pillars: [], blocks: [],
     spawns: ring(6.2, 8, 0),
     sky: '#8fd3ff', fog: '#bfe6ff',
   },
   {
     id: 'islas', name: 'Islas Colgantes', hazard: 'agua',
     desc: 'Dos islas unidas por puentes estrechos. Peligro: ráfagas de viento.',
+    tip: 'Cuando avise el viento, no te quedes en los puentes. Puedes trepar a las columnas.',
     shapes: [
       { k: 'cyl', x: -8.5, z: 0, r: 5.4 },
       { k: 'cyl', x: 8.5, z: 0, r: 5.4 },
       { k: 'box', x: 0, z: -2.6, w: 8, d: 1.7 },
       { k: 'box', x: 0, z: 2.6, w: 8, d: 1.7 },
     ],
-    pillars: [{ x: -9.5, z: -1.5, r: 0.7, h: 2.2 }, { x: 9.5, z: 1.5, r: 0.7, h: 2.2 }],
+    pillars: [{ x: -9.5, z: -1.5, r: 0.7, h: 2.2 }, { x: 9.5, z: 1.5, r: 0.7, h: 2.2 }], blocks: [],
     spawns: [[-8.5, -3], [8.5, 3], [-8.5, 3], [8.5, -3], [-11.5, 0], [11.5, 0], [-6, 0], [6, 0]],
     sky: '#ffd6a8', fog: '#ffe7cc',
   },
   {
     id: 'crater', name: 'Cráter Ardiente', hazard: 'lava',
     desc: 'Anillo de roca alrededor de un pozo de lava. Peligro: caen rocas ardientes.',
+    tip: 'Las rocas marcan el suelo antes de caer: sal del círculo rojo.',
     shapes: [{ k: 'ring', x: 0, z: 0, r: 11, ri: 3.4 }],
     pillars: [
       { x: 7.2, z: 0, r: 0.8, h: 2.6 }, { x: -3.6, z: 6.2, r: 0.8, h: 2.6 }, { x: -3.6, z: -6.2, r: 0.8, h: 2.6 },
-    ],
+    ], blocks: [],
     spawns: ring(7.2, 8, Math.PI / 8),
     sky: '#3b2236', fog: '#6a3340',
+  },
+  {
+    id: 'mina', name: 'Mina Destello', hazard: 'vacio',
+    desc: 'Dos andenes sobre un abismo, una plataforma colgante que se balancea y una vía de vagonetas. Peligro: vagonetas sin frenos.',
+    tip: 'Salta a la plataforma colgante cuando se acerque. Si la vía parpadea, viene una vagoneta.',
+    shapes: [
+      { k: 'box', x: -9.5, z: 0, w: 8, d: 13, solid: true },
+      { k: 'box', x: 9.5, z: 0, w: 8, d: 13, solid: true },
+      { k: 'box', x: 0, z: -1, w: 4.4, d: 4.4, solid: true, mv: { amp: 3.5, per: 6.5 } },
+      { k: 'box', x: 0, z: 5, w: 11.5, d: 1.6, rail: true },
+    ],
+    pillars: [{ x: -11.5, z: -4.5, r: 0.6, h: 2.4 }, { x: 11.5, z: 4, r: 0.6, h: 2.4 }], blocks: [],
+    spawns: [[-9.5, -3], [9.5, 3], [-9.5, 3], [9.5, -3], [-12, 0], [12, 0], [-7, 0], [7, 0]],
+    sky: '#2a2238', fog: '#3a3150',
+  },
+  {
+    id: 'ruinas', name: 'Ruinas Tóxicas', hazard: 'veneno', toxic: true,
+    desc: 'Ruinas en medio de un pantano venenoso. Peligro: una niebla tóxica que avanza y géiseres de lodo.',
+    tip: 'La niebla te quita aguante y, si te mareas dentro, te desmayas. Trepa a las ruinas altas: la niebla no llega arriba.',
+    shapes: [{ k: 'box', x: 0, z: 0, w: 22, d: 22, solid: true, stone: true }],
+    pillars: [{ x: -4, z: 7.5, r: 0.65, h: 2.6 }, { x: 4, z: -7.5, r: 0.65, h: 2.6 }],
+    blocks: [
+      { x: -6.5, z: -6.5, w: 3.4, d: 3.4, h: 2.0 }, { x: 6.5, z: 6.5, w: 3.4, d: 3.4, h: 2.0 },
+      { x: 6.5, z: -5.5, w: 2.4, d: 2.4, h: 2.0 }, { x: -6.5, z: 5.5, w: 2.4, d: 2.4, h: 2.0 },
+      { x: 0, z: 0, w: 2.6, d: 2.6, h: 2.0 },
+    ],
+    spawns: [[-9, 0], [9, 0], [0, -9], [0, 9], [-9, -9], [9, 9], [-9, 9], [9, -9]],
+    sky: '#9ab88a', fog: '#b8d6a0',
   },
 ];
 
@@ -155,17 +191,55 @@ function ring(r, n, off) {
   return out;
 }
 
-// Altura del suelo en (x,z), o null si no hay suelo. s = escala de la arena (se encoge).
-export function groundAt(arena, x, z, s = 1) {
-  x /= s; z /= s;
-  for (const sh of arena.shapes) {
-    const dx = x - sh.x, dz = z - sh.z;
-    if (sh.k === 'cyl') { if (dx * dx + dz * dz <= sh.r * sh.r) return 0; }
-    else if (sh.k === 'box') { if (Math.abs(dx) <= sh.w / 2 && Math.abs(dz) <= sh.d / 2) return 0; }
-    else if (sh.k === 'ring') { const d2 = dx * dx + dz * dz; if (d2 <= sh.r * sh.r && d2 >= sh.ri * sh.ri) return 0; }
-  }
-  return null;
+// Desplazamiento de una plataforma colgante en el instante t (y su velocidad)
+export function swingOf(sh, t) {
+  if (!sh.mv) return [0, 0];
+  const w = Math.PI * 2 / sh.mv.per;
+  return [sh.mv.amp * Math.sin(w * t), sh.mv.amp * w * Math.cos(w * t)];
 }
+
+// Superficie en (x,z): {y, vx, mv} o null si no hay suelo. s = escala de la arena (se encoge), t = reloj de la partida.
+export function surfaceAt(arena, x, z, s = 1, t = 0) {
+  x /= s; z /= s;
+  let hit = null;
+  for (const sh of arena.shapes) {
+    let sx = sh.x, vx = 0;
+    if (sh.mv) { const [o, v] = swingOf(sh, t); sx += o; vx = v * s; }
+    const dx = x - sx, dz = z - sh.z;
+    let on = false;
+    if (sh.k === 'cyl') on = dx * dx + dz * dz <= sh.r * sh.r;
+    else if (sh.k === 'box') on = Math.abs(dx) <= sh.w / 2 && Math.abs(dz) <= sh.d / 2;
+    else if (sh.k === 'ring') { const d2 = dx * dx + dz * dz; on = d2 <= sh.r * sh.r && d2 >= sh.ri * sh.ri; }
+    if (on) { hit = { y: 0, vx, mv: !!sh.mv }; if (!sh.mv) break; }
+  }
+  if (!hit) return null;
+  for (const b of arena.blocks || []) {
+    if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2) return { y: b.h, vx: 0, mv: false, block: true };
+  }
+  for (const p of arena.pillars) {
+    const dx = x - p.x, dz = z - p.z;
+    if (dx * dx + dz * dz <= p.r * p.r) return { y: p.h, vx: 0, mv: false, block: true };
+  }
+  return hit;
+}
+
+// Altura del suelo en (x,z), o null si no hay suelo.
+export function groundAt(arena, x, z, s = 1, t = 0) {
+  const g = surfaceAt(arena, x, z, s, t);
+  return g ? g.y : null;
+}
+
+// Objetos que aparecen en el estadio (todos originales, inspirados en el mundo de los entrenadores).
+//  use: 'eat' se toma al instante · 'weapon' se lleva y se usa con golpe · 'throw' se sostiene con agarrar y se lanza al soltar
+export const ITEMS = {
+  orb:    { name: 'Orbe', use: 'throw', w: 22, msg: '¡Orbe!' },
+  baya:   { name: 'Baya', use: 'eat', w: 20, msg: '¡Baya!', desc: 'Recupera aguante y quita el mareo.' },
+  pocion: { name: 'Poción', use: 'eat', w: 11, msg: '¡Poción!', desc: 'Carga el especial un 50%.' },
+  hueso:  { name: 'Garrote de hueso', use: 'weapon', w: 17, msg: '¡Garrote!', desc: 'Más alcance y golpes más fuertes. Se rompe tras 8 golpes.' },
+  piedra: { name: 'Piedra trueno', use: 'throw', w: 15, msg: '¡Piedra trueno!', desc: 'Lánzala: aturde a quien toque.' },
+  caja:   { name: 'Caja de suministros', use: 'throw', w: 15, msg: '¡Caja!', desc: 'Pesa: llévala despacio y lánzala para un golpe fuerte.' },
+};
+export const ITEM_KEYS = Object.keys(ITEMS);
 
 export const BOT_NAMES = ['Bolita', 'Trueno', 'Pompita', 'Ramón', 'Chispa', 'Nube', 'Guijarro', 'Brasa'];
 
@@ -174,7 +248,16 @@ export const RULES = {
   suddenDeathAt: 45,   // segundos de ronda hasta que la arena empieza a encogerse
   shrinkTime: 40,      // segundos que tarda en llegar al mínimo
   minScale: 0.42,
+  // Ruinas Tóxicas: en vez de encogerse, avanza una niebla desde los bordes
+  fogStart: 18, fogTime: 50, fogFrom: 17, fogTo: 3.2, fogH: 1.4,
 };
+
+// Radio libre de niebla en el segundo t de partida (Infinity si aún no hay niebla)
+export function fogRadius(t) {
+  if (t < RULES.fogStart) return Infinity;
+  const k = Math.min(1, (t - RULES.fogStart) / RULES.fogTime);
+  return RULES.fogFrom + (RULES.fogTo - RULES.fogFrom) * k;
+}
 
 // Niveles de dificultad de los bots
 export const DIFFICULTY = [

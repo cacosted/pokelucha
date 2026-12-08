@@ -53,6 +53,15 @@ const SFX = {
   electrico: () => { for (let i = 0; i < 6; i++) tone(200 + Math.random() * 1500, 0.05, 'square', 0.08, 1, i * 0.04); },
   fantasma: () => tone(420, 0.6, 'sine', 0.15, 0.5),
   roca: () => { noise(0.5, 0.5, 220, 0.7); tone(60, 0.5, 'sine', 0.4, 0.5); },
+  eat: () => { tone(520, 0.08, 'triangle', 0.15, 1.3); tone(780, 0.12, 'triangle', 0.13, 1.2, 0.08); },
+  crack: () => { noise(0.25, 0.45, 1400, 0.8, 'bandpass'); noise(0.15, 0.3, 500, 1, 'lowpass', 0.05); },
+  cart: () => { noise(0.9, 0.3, 300, 0.5); for (let i = 0; i < 5; i++) tone(180, 0.05, 'square', 0.08, 1, i * 0.12); },
+  rail: () => tone(1400, 0.06, 'square', 0.06),
+  fall: () => tone(900, 0.7, 'sine', 0.14, 0.25),
+  ko: () => { tone(330, 0.25, 'sawtooth', 0.1, 0.6); tone(220, 0.4, 'sawtooth', 0.1, 0.5, 0.2); },
+  ready: () => { tone(660, 0.08, 'square', 0.1); tone(990, 0.12, 'square', 0.1, 1, 0.08); },
+  cry: () => { const f = 300 + Math.random() * 300; tone(f, 0.12, 'square', 0.1, 1.5); tone(f * 1.3, 0.16, 'square', 0.09, 0.8, 0.13); },
+  confetti: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.15, 'triangle', 0.1, 1, i * 0.07)),
 };
 
 export function sfx(name) {

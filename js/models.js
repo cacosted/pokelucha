@@ -1,6 +1,6 @@
-// Modelos 3D hechos con primitivas: criaturas originales, orbes y arenas.
+// Modelos 3D hechos con primitivas: criaturas originales, orbes, objetos y arenas.
 /* global THREE */
-import { CREATURES } from './data.js';
+import { CREATURES, swingOf } from './data.js';
 
 const matCache = new Map();
 function mat(color, o = {}) {
@@ -167,6 +167,83 @@ export function buildOrb(r = 0.32, opacity = 0.85) {
   return g;
 }
 
+// ---------- objetos del estadio ----------
+export function buildItem(k) {
+  if (k === 'orb') return buildOrb(0.32);
+  const g = new THREE.Group();
+  if (k === 'baya') {
+    // baya redonda azul-violeta con hojas
+    ball(g, '#5a5adf', 0.26, 0, 0, 0, 1, 0.92, 1);
+    ball(g, '#8a8aff', 0.1, -0.09, 0.1, 0.18, 1, 1, 0.6).castShadow = false;
+    stick(g, '#4a7a2a', 0.025, 0.14, 0, 0.27, 0);
+    for (const s of [-1, 1]) { const l = ball(g, '#4fbf4a', 0.13, s * 0.1, 0.32, 0, 1, 0.25, 0.55); l.rotation.z = s * -0.5; }
+  } else if (k === 'pocion') {
+    // frasco con líquido morado y tapón blanco
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.42, 16), mat('#c88aff', { transparent: true, opacity: 0.85, roughness: 0.2, emissive: '#7a2aff', emissiveIntensity: 0.35 }));
+    glass.castShadow = true; g.add(glass);
+    stick(g, '#e9e6f2', 0.12, 0.08, 0, 0.25, 0);
+    stick(g, '#ffffff', 0.08, 0.12, 0, 0.34, 0);
+    const lbl = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.12, 16, 1, true), mat('#ffffff'));
+    lbl.position.y = -0.02; g.add(lbl);
+  } else if (k === 'hueso') {
+    // garrote de hueso
+    const bone = new THREE.Group();
+    stick(bone, '#f3ead8', 0.06, 0.8, 0, 0, 0);
+    for (const y of [-0.42, 0.42]) for (const x of [-0.06, 0.06]) ball(bone, '#f3ead8', 0.1, x, y, 0);
+    bone.rotation.z = Math.PI / 2.6; g.add(bone);
+  } else if (k === 'piedra') {
+    // piedra verde con una veta de rayo
+    const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), mat('#5fd06a', { emissive: '#ffe14a', emissiveIntensity: 0.25, roughness: 0.35 }));
+    c.scale.set(1, 1.25, 0.9); c.castShadow = true; g.add(c);
+    const bolt = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.36, 4), glow('#ffe14a', 1.2));
+    bolt.position.set(0, 0, 0.2); bolt.rotation.set(Math.PI / 2, 0, 0.5); g.add(bolt);
+  } else if (k === 'caja') {
+    // caja de suministros de madera con el emblema del orbe
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), mat('#b9824a'));
+    box.castShadow = true; box.receiveShadow = true; g.add(box);
+    for (const y of [-0.38, 0.38]) for (const r of [0, Math.PI / 2]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.1, 0.94), mat('#7a5230'));
+      b.position.y = y; b.rotation.y = r; g.add(b);
+    }
+    for (const s of [-1, 1]) {
+      const em = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), mat('#2fd6c9', { emissive: '#0b6f6a', emissiveIntensity: 0.4 }));
+      em.position.z = s * 0.455; if (s < 0) em.rotation.y = Math.PI; g.add(em);
+      const band = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.05), mat('#ffc83a'));
+      band.position.z = s * 0.46; if (s < 0) band.rotation.y = Math.PI; g.add(band);
+    }
+  }
+  return g;
+}
+
+// Corona para el podio
+export function buildCrown() {
+  const g = new THREE.Group();
+  const gold = mat('#ffc83a', { metalness: 0.5, roughness: 0.3, emissive: '#7a5200', emissiveIntensity: 0.3 });
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.3, 0.18, 20, 1, true), gold);
+  band.material = mat('#ffc83a', { metalness: 0.5, roughness: 0.3, emissive: '#7a5200', emissiveIntensity: 0.3, side: THREE.DoubleSide });
+  g.add(band);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), gold);
+    c.position.set(Math.cos(a) * 0.31, 0.19, Math.sin(a) * 0.31); g.add(c);
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), glow(i % 2 ? '#2fd6c9' : '#ff5d8f', 0.8));
+    gem.position.set(Math.cos(a) * 0.33, 0.02, Math.sin(a) * 0.33); g.add(gem);
+  }
+  return g;
+}
+
+export function buildPodium() {
+  const g = new THREE.Group();
+  const steps = [[0, 1.2, '#ffc83a'], [-1.9, 0.8, '#c9d2e0'], [1.9, 0.5, '#d9925a']];
+  for (const [x, h, c] of steps) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1.8, h, 1.8), mat(c, { roughness: 0.5 }));
+    m.position.set(x, h / 2, 0); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.08, 1.86), mat('#ffffff'));
+    top.position.set(x, h, 0); g.add(top);
+  }
+  return g;
+}
+
 // ---------- arenas ----------
 function tree(parent, x, z, s, leaf = '#3fae56') {
   stick(parent, '#7a4e2c', 0.18 * s, 1.6 * s, x, 0.8 * s, z);
@@ -177,17 +254,58 @@ function tree(parent, x, z, s, leaf = '#3fae56') {
 export function buildArena(a) {
   const env = new THREE.Group();
   const field = new THREE.Group();
-  const lava = a.hazard === 'lava';
-  const top = lava ? '#3a2a2e' : (a.id === 'islas' ? '#7bcf5a' : '#5cc25a');
-  const side = lava ? '#24171b' : '#8a6a4c';
-  const anim = [];
+  const lava = a.hazard === 'lava', mine = a.id === 'mina', toxic = a.id === 'ruinas';
+  const top = lava ? '#3a2a2e' : mine ? '#5a4a52' : toxic ? '#a9b0a0' : (a.id === 'islas' ? '#7bcf5a' : '#5cc25a');
+  const side = lava ? '#24171b' : mine ? '#3a2e36' : toxic ? '#6f7a66' : '#8a6a4c';
+  const anim = [], movers = [];
 
   for (const sh of a.shapes) {
+    if (sh.solid) {
+      // bloque macizo (andén de la mina, suelo de las ruinas o plataforma colgante)
+      const g = new THREE.Group();
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sh.w, sh.mv ? 0.6 : 2.4, sh.d), [mat(side), mat(side), mat(sh.mv ? '#8a6a4c' : top), mat(side), mat(side), mat(side)]);
+      m.position.y = sh.mv ? -0.3 : -1.2; m.receiveShadow = true; m.castShadow = !!sh.mv; g.add(m);
+      if (sh.stone) {
+        // baldosas de piedra
+        for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+          if ((i + j) % 2) continue;
+          const tile = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.04, 1.9), mat((i * 7 + j * 3) % 3 ? '#b8bfae' : '#9fa894'));
+          tile.position.set(i * 2, 0.005, j * 2); tile.receiveShadow = true; g.add(tile);
+        }
+      } else if (mine && !sh.mv) {
+        // bordes con vigas de madera
+        for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, sh.d), mat('#7a5230')); b.position.set(sx * (sh.w / 2 - 0.1), 0.1, 0); g.add(b); }
+      }
+      if (sh.mv) {
+        // plataforma colgante: tablones, cadenas y una viga arriba
+        for (let i = 0; i < 6; i++) { const p = new THREE.Mesh(new THREE.BoxGeometry(sh.w, 0.06, 0.6), mat(i % 2 ? '#b07a45' : '#c48a50')); p.position.set(0, 0.02, -sh.d / 2 + 0.37 + i * 0.73); g.add(p); }
+        for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 9, 6), mat('#4a4650', { metalness: 0.6, roughness: 0.4 }));
+          ch.position.set(cx * (sh.w / 2 - 0.15), 4.5, cz * (sh.d / 2 - 0.15)); g.add(ch);
+        }
+      }
+      g.position.set(sh.x, 0, sh.z);
+      field.add(g);
+      if (sh.mv) movers.push({ g, sh });
+      continue;
+    }
     if (sh.k === 'cyl') {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(sh.r, sh.r * 0.86, 2.4, 56), [mat(side), mat(top), mat(side)]);
       m.position.set(sh.x, -1.2, sh.z); m.receiveShadow = true; field.add(m);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(sh.r, 0.12, 6, 56), mat(lava ? '#4a363a' : '#e9e2c8'));
       rim.rotation.x = Math.PI / 2; rim.position.set(sh.x, 0.02, sh.z); field.add(rim);
+    } else if (sh.k === 'box' && sh.rail) {
+      // vía de vagonetas: traviesas y dos raíles
+      const base = new THREE.Mesh(new THREE.BoxGeometry(sh.w, 0.3, sh.d), mat('#4a3a32'));
+      base.position.set(sh.x, -0.15, sh.z); base.receiveShadow = true; field.add(base);
+      for (let i = 0; i < Math.round(sh.w / 0.7); i++) {
+        const t = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, sh.d * 0.9), mat('#7a5230'));
+        t.position.set(sh.x - sh.w / 2 + 0.35 + i * 0.7, 0.03, sh.z); field.add(t);
+      }
+      for (const rz of [-0.4, 0.4]) {
+        const r = new THREE.Mesh(new THREE.BoxGeometry(sh.w, 0.07, 0.07), mat('#9aa0ab', { metalness: 0.7, roughness: 0.3 }));
+        r.position.set(sh.x, 0.09, sh.z + rz); field.add(r);
+      }
     } else if (sh.k === 'box') {
       const n = Math.round(sh.w / 0.5);
       for (let i = 0; i < n; i++) {
@@ -247,17 +365,53 @@ export function buildArena(a) {
       const m = new THREE.Mesh(new THREE.ConeGeometry(4 + (i % 3), h, 7), mat('#2a1c22'));
       m.position.set(Math.cos(ang) * r, h / 2 - 3, Math.sin(ang) * r); env.add(m);
     }
+  } else if (mine) {
+    // cueva: paredes de roca, cristales que brillan y una viga para la plataforma colgante
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2, r = 24 + (i % 3) * 4, h = 14 + (i % 4) * 4;
+      const m = new THREE.Mesh(new THREE.ConeGeometry(5 + (i % 3), h, 6), mat('#2a2230'));
+      m.position.set(Math.cos(ang) * r, h / 2 - 8, Math.sin(ang) * r); env.add(m);
+      if (i % 2) {
+        const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.9 + (i % 3) * 0.4), glow(i % 4 === 1 ? '#7fe7ff' : '#ff6bd6', 0.9));
+        c.position.set(Math.cos(ang) * (r - 4), 1 + (i % 3), Math.sin(ang) * (r - 4)); c.scale.y = 1.8; env.add(c);
+      }
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 0.5), mat('#6b4426'));
+    beam.position.set(0, 9, -1); field.add(beam);
+    for (const sx of [-1, 1]) stick(field, '#6b4426', 0.25, 11, sx * 7, 3.5, -1);
+    // faroles
+    for (const [x, z] of [[-6, -6], [6, 6], [-6, 6], [6, -6]]) {
+      stick(field, '#4a3a32', 0.05, 1.6, x, 0.8, z);
+      ball(field, '#ffd27a', 0.16, x, 1.7, z, 1, 1.3, 1, glow('#ffd27a', 1.2));
+    }
+  } else if (toxic) {
+    // ruinas: bloques altos, estatuas rotas y juncos en el pantano
+    for (const b of a.blocks) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h + 0.02, b.d), mat('#8e9682'));
+      m.position.set(b.x, b.h / 2, b.z); m.castShadow = true; m.receiveShadow = true; field.add(m);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.2, 0.18, b.d + 0.2), mat('#a7ae99'));
+      cap.position.set(b.x, b.h - 0.05, b.z); cap.castShadow = true; field.add(cap);
+      const moss = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.7, 0.05, b.d * 0.5), mat('#6fae4a'));
+      moss.position.set(b.x - b.w * 0.1, b.h + 0.06, b.z); field.add(moss);
+    }
+    for (let i = 0; i < 22; i++) {
+      const ang = (i / 22) * Math.PI * 2, r = 18 + (i % 4) * 3;
+      if (i % 3 === 0) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 3 + (i % 5), 8), mat('#8e9682')); col.position.set(Math.cos(ang) * r, 0, Math.sin(ang) * r); col.rotation.z = (i % 2 ? 0.25 : -0.15); env.add(col); }
+      else tree(env, Math.cos(ang) * (r + 8), Math.sin(ang) * (r + 8), 1.2 + (i % 3) * 0.3, '#4f7a3a');
+    }
   }
   for (const p of a.pillars) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r * 1.1, p.h + 2, 7), mat(lava ? '#2b2026' : '#9b9488'));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r * 1.1, p.h + 2, 7), mat(lava ? '#2b2026' : mine ? '#4a3a32' : '#9b9488'));
     m.position.set(p.x, (p.h + 2) / 2 - 2, p.z); m.castShadow = true; m.receiveShadow = true; field.add(m);
   }
 
-  // agua o lava
-  const liq = new THREE.Mesh(new THREE.PlaneGeometry(160, 160, 50, 50),
-    lava ? mat('#ff5a1f', { emissive: '#ff3a00', emissiveIntensity: 0.75, roughness: 0.5 })
-         : mat('#2fb6d8', { transparent: true, opacity: 0.92, roughness: 0.25, metalness: 0.05 }));
-  liq.rotation.x = -Math.PI / 2; liq.position.y = -1.3; liq.receiveShadow = !lava; env.add(liq);
+  // agua, lava, pantano venenoso o abismo
+  const liqMat = lava ? mat('#ff5a1f', { emissive: '#ff3a00', emissiveIntensity: 0.75, roughness: 0.5 })
+    : toxic ? mat('#5a4a6e', { emissive: '#3a2a4e', emissiveIntensity: 0.25, transparent: true, opacity: 0.95, roughness: 0.35 })
+    : mine ? mat('#0c0a12', { roughness: 1 })
+    : mat('#2fb6d8', { transparent: true, opacity: 0.92, roughness: 0.25, metalness: 0.05 });
+  const liq = new THREE.Mesh(new THREE.PlaneGeometry(160, 160, 50, 50), liqMat);
+  liq.rotation.x = -Math.PI / 2; liq.position.y = mine ? -14 : -1.3; liq.receiveShadow = !lava && !mine; env.add(liq);
   const pos = liq.geometry.attributes.position;
   const base = Float32Array.from(pos.array);
   anim.push(t => {
@@ -270,6 +424,10 @@ export function buildArena(a) {
 
   return {
     env, field, liquid: liq,
-    update(t, s) { field.scale.set(s, 1, s); for (const f of anim) f(t); },
+    update(t, s, pt = 0) {
+      field.scale.set(s, 1, s);
+      for (const f of anim) f(t);
+      for (const m of movers) m.g.position.x = m.sh.x + swingOf(m.sh, pt)[0];
+    },
   };
 }

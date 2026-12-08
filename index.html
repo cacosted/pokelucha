@@ -17,7 +17,25 @@
 :root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff;color:var(--ink);font:16px/1.4 'Baloo 2',system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;transition:filter .4s}
+#c.ko{filter:grayscale(1) brightness(.85)}
+/* tarjeta «Próximo estadio» */
+#card{position:absolute;left:50%;bottom:22px;transform:translateX(-50%) rotate(-1deg);width:min(560px,calc(100vw - 24px));display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:start;background:#fffaf0;border:3px solid var(--ink);border-radius:16px;padding:12px 16px;box-shadow:0 6px 0 var(--ink);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+#card.show{opacity:1;transform:translateX(-50%) rotate(-1deg) translateY(0)}
+#card .tagc{grid-column:1/-1;justify-self:start;font:800 12px 'Baloo 2',sans-serif;background:var(--gold);border:2px solid var(--ink);border-radius:8px;padding:0 8px;transform:rotate(-2deg)}
+#card h4{grid-column:1/-1;margin:0;font:400 24px/1.1 'Dela Gothic One',sans-serif}
+#card .cnum{grid-row:span 2;font:400 46px/1 'Dela Gothic One',sans-serif;color:var(--coral);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;min-width:40px;text-align:center}
+#card p{margin:0;font-size:14px;font-weight:700}
+#card .ctip{font-weight:600;font-style:italic;opacity:.85}
+/* espectador */
+#specChip{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#fff;border:3px solid var(--ink);border-radius:14px;padding:6px 8px 6px 14px;box-shadow:0 4px 0 var(--ink);font-weight:800;white-space:nowrap;max-width:calc(100vw - 24px)}
+#specChip span{overflow:hidden;text-overflow:ellipsis}
+#specChip button{font:800 13px 'Baloo 2',sans-serif;border:2px solid var(--ink);border-radius:9px;background:var(--lake);color:#fff;min-height:36px;padding:0 10px;cursor:pointer}
+.ready{font-style:normal;font-size:11px;border:2px solid var(--ink);border-radius:6px;padding:0 5px;background:#fff}
+.ready.on{background:var(--leaf);color:#fff}
+#btnReady.on{background:var(--leaf);color:#fff}
+.pop.item{color:#fff3b0;font-size:18px}
+.pop.cry{color:#fff;font-size:19px;background:var(--ink);-webkit-text-stroke:0;border-radius:12px;padding:0 10px;font-family:'Baloo 2',sans-serif;font-weight:800}
 .screen{position:fixed;inset:0}
 .card{background:var(--paper);border:3px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:16px}
 .logo{font-family:'Dela Gothic One','Arial Black',sans-serif;font-weight:400;line-height:.9;margin:0;color:var(--gold);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 5px 0 var(--ink)}
@@ -167,6 +185,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 #tJump{right:98px;bottom:26px;background:var(--lake);color:#fff}
 #tGrab{right:22px;bottom:20px;background:var(--gold)}
 #tSpecial{right:102px;bottom:108px;background:#fff}
+#tEmote{right:176px;bottom:30px;width:52px;height:52px;font-size:11px;background:#fff}
 @media (max-width:760px){
   .menuCard{top:auto;bottom:10px;max-height:66vh;padding:12px}
   .menuCard .logo{font-size:34px}
@@ -229,11 +248,14 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
   <div id="sub"></div>
   <div id="meters"></div>
   <div id="hint"></div>
+  <div id="card" aria-live="polite"><span class="tagc">Próximo estadio</span><h4 id="cardName"></h4><div class="cnum" id="cardNum"></div><p id="cardDesc"></p><p class="ctip" id="cardTip"></p></div>
+  <div id="specChip" class="hidden"><span id="specName"></span><button id="btnSpec">Ver a otro</button></div>
   <div id="lobby" class="card hidden">
     <h3 id="lobbyTitle">Sala</h3>
     <div id="lobbyCode"></div>
     <p id="lobbyNote"></p>
     <div id="lobbyList"></div>
+    <button id="btnReady" class="btn lake hidden">¡Estoy listo!</button>
     <div id="hostCtl" style="display:grid;gap:8px">
       <span class="lbl" style="margin:0">Primer estadio (los siguientes salen al azar)</span>
       <div class="maps" id="mapSel"></div>
@@ -275,18 +297,22 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
       <span>Golpe</span><span><kbd>J</kbd> / clic izq.</span><span><kbd>,</kbd> / <kbd>Num 1</kbd></span>
       <span>Agarrar (mantener) y soltar para lanzar</span><span><kbd>K</kbd> / clic dcho.</span><span><kbd>.</kbd> / <kbd>Num 2</kbd></span>
       <span>Ataque especial</span><span><kbd>L</kbd> / <kbd>E</kbd></span><span><kbd>-</kbd> / <kbd>Num 3</kbd></span>
+      <span>Burla (grita su nombre)</span><span><kbd>Q</kbd></span><span><kbd>'</kbd> / <kbd>Num 4</kbd></span>
     </div>
-    <p><b>Mando:</b> stick izquierdo para moverse, <kbd>A</kbd> saltar, <kbd>X</kbd> golpe, <kbd>B</kbd> o gatillos para agarrar, <kbd>Y</kbd> especial. Pulsa cualquier botón del mando en el menú para unirte como jugador local.</p>
+    <p><b>Mando:</b> stick izquierdo para moverse, <kbd>A</kbd> saltar, <kbd>X</kbd> golpe, <kbd>B</kbd> o gatillos para agarrar, <kbd>Y</kbd> especial, <kbd>Select</kbd> o pulsar un stick para la burla. Pulsa cualquier botón del mando en el menú para unirte como jugador local.</p>
     <h3>Trucos</h3>
     <ul>
       <li>Golpe en el aire mientras corres = <b>patada voladora</b>, más fuerte.</li>
       <li>Si estás mareado, machaca botones para despertar antes.</li>
       <li>Si caes al agua puedes <b>nadar</b> mientras te quede aguante: la barra se va gastando. Acércate a la orilla y salta para trepar. Si caes mareado, te hundes directamente. En la lava no se nada.</li>
       <li>Agarrar a alguien despierto solo lo arrastra un momento; a un mareado lo puedes llevar en alto.</li>
+      <li>Si te caes andando por un borde, te quedas <b>colgado</b> de las manos; si te han lanzado, <b>mantén agarrar</b> para colgarte. Salta para subir. Colgado gastas aguante y cada golpe que te den en las manos te quita más: si se acaba, te sueltas.</li>
+      <li>Para <b>trepar</b> a una columna o a las ruinas altas, empuja contra la pared y mantén agarrar. También gasta aguante.</li>
+      <li>Aparecen <b>objetos</b>: la <b>baya</b> recupera aguante y quita el mareo, la <b>poción</b> carga el especial, el <b>garrote de hueso</b> pega más fuerte y más lejos (golpe para usarlo, agarrar para lanzarlo), la <b>piedra trueno</b> aturde a quien toque al lanzarla y la <b>caja de suministros</b> pesa pero da un golpe enorme.</li>
       <li>Aparecen <b>orbes</b> en el suelo: agárralos y lánzalos. Si le das a un rival, queda <b>atrapado</b> dentro y sale volando con cualquier golpe. Cuanto menos mareado esté, antes se escapa; si está mareado, casi no puede. El atrapado puede machacar botones para escapar antes.</li>
       <li>Cada criatura tiene su propio ataque especial. La barra de especial se llena rápido al <b>recibir</b> daño y poco a poco al <b>darlo</b>: si vas perdiendo, lo tendrás antes. Cuando está llena, tu criatura suelta chispas. En el calentamiento empieza llena para que lo pruebes.</li>
-      <li>A los 45 segundos empieza la muerte súbita: la arena se encoge.</li>
-      <li>Cada estadio tiene su peligro: trombas de agua en el Lago, ráfagas de viento en las Islas y rocas ardientes en el Cráter. Fíjate en los círculos del suelo: avisan dónde va a caer. El anfitrión puede desactivarlos y elegir la dificultad de los bots.</li>
+      <li>A los 45 segundos empieza la muerte súbita: la arena se encoge. En las Ruinas Tóxicas, en cambio, avanza una niebla venenosa desde los bordes: dentro pierdes aguante y, si te mareas, te desmayas. Sube a las ruinas altas para librarte.</li>
+      <li>Cada estadio tiene su peligro: trombas de agua en el Lago, ráfagas de viento en las Islas, rocas ardientes en el Cráter, vagonetas sin frenos en la Mina (la vía parpadea antes) y géiseres de lodo en las Ruinas. Fíjate en los círculos del suelo: avisan dónde va a caer. El anfitrión puede desactivarlos y elegir la dificultad de los bots.</li>
     </ul>
     <button class="btn coral" data-close>Entendido</button>
   </div>
@@ -314,12 +340,13 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
   <button class="tb" id="tPunch" data-b="punch">Golpe</button>
   <button class="tb" id="tJump" data-b="jump">Salto</button>
   <button class="tb" id="tGrab" data-b="grab">Agarrar</button>
+  <button class="tb" id="tEmote" data-b="emote">Burla</button>
 </div>
 <div id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <!-- Versión de los archivos: cámbiala en cada publicación para que nadie mezcle archivos viejos en caché -->
-<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261207c","./js/game.js":"./js/game.js?v=20261207c","./js/data.js":"./js/data.js?v=20261207c","./js/models.js":"./js/models.js?v=20261207c","./js/net.js":"./js/net.js?v=20261207c","./js/input.js":"./js/input.js?v=20261207c","./js/audio.js":"./js/audio.js?v=20261207c"}}</script>
-<script type="module" src="js/main.js?v=20261207c"></script>
+<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261207d","./js/game.js":"./js/game.js?v=20261207d","./js/data.js":"./js/data.js?v=20261207d","./js/models.js":"./js/models.js?v=20261207d","./js/net.js":"./js/net.js?v=20261207d","./js/input.js":"./js/input.js?v=20261207d","./js/audio.js":"./js/audio.js?v=20261207d"}}</script>
+<script type="module" src="js/main.js?v=20261207d"></script>
 </body>
 </html>
