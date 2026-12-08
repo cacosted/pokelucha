@@ -5,6 +5,9 @@ import { buildCreature, buildItem, buildArena, buildCrown, buildPodium } from '.
 import { initInput, readControl, endFrame, touch, connectedPads, anyPadButton, CONTROL_LABELS } from './input.js';
 import { connectRoom, randomCode, roomNameFor } from './net.js';
 import { sfx, unlockAudio, audio } from './audio.js';
+import { look, setLook, spriteFrame, makePost } from './pixel.js';
+import { plush, setPlush, plushFrame } from './plush.js';
+import { STYLE } from './estilo.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,18 +34,40 @@ sun.position.set(10, 26, 12); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 70 });
 scene.add(sun, sun.target);
+const post = makePost(renderer);
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
+  post.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
+// Demos de estilo: en la demo 2.5D el botón (o la tecla P) cambia entre 2.5D y 3D;
+// en la de peluches, entre peluche y el estilo original. En el juego normal no hay botón.
+function applyLook() {
+  camera.fov = look.pixel ? 30 : 45; camera.updateProjectionMatrix();
+  sun.shadow.bias = look.pixel ? -0.0006 : 0; sun.shadow.normalBias = look.pixel ? 0.04 : 0;
+  const b = $('btnLook');
+  if (b) { b.textContent = look.pixel ? 'Estilo: 2.5D' : 'Estilo: 3D'; b.setAttribute('aria-pressed', look.pixel); }
+}
+function applyPlushLook() {
+  const b = $('btnPlush');
+  if (b) { b.textContent = plush.on ? 'Peluche: sí' : 'Peluche: no'; b.setAttribute('aria-pressed', plush.on); }
+}
+function toggleLook() {
+  if (STYLE === 'pixel') { setLook(!look.pixel); applyLook(); }
+  else if (STYLE === 'peluche') { setPlush(!plush.on); applyPlushLook(); }
+}
+for (const id of ['btnLook', 'btnPlush']) if ($(id)) $(id).addEventListener('click', () => { toggleLook(); $(id).blur(); });
+addEventListener('keydown', ev => { if (ev.code === 'KeyP' && !(ev.target instanceof HTMLInputElement)) toggleLook(); });
+applyLook(); applyPlushLook();
+
 let arenaObj = null, arenaId = null, fogFx = null;
 function ensureArena() {
   const a = arena();
-  if (arenaId === a.id) return;
+  if (arenaId === a.id + look.pixel) return;
   if (arenaObj) { scene.remove(arenaObj.env, arenaObj.field); }
-  arenaObj = buildArena(a); arenaId = a.id;
+  arenaObj = buildArena(a); arenaId = a.id + look.pixel;
   scene.add(arenaObj.env, arenaObj.field);
   scene.background = new THREE.Color(a.sky);
   scene.fog = new THREE.Fog(a.fog, 45, 150);
@@ -375,12 +400,12 @@ addEventListener('keydown', e => {
 // ---------- efectos ----------
 const parts = [];
 const pMat = new Map();
-const PGEO = new THREE.SphereGeometry(1, 8, 6);
+const PGEO = new THREE.SphereGeometry(1, 8, 6), PBOX = new THREE.BoxGeometry(1.5, 1.5, 1.5);
 function burst(x, y, z, color, n = 8, spd = 4, up = 3, size = 0.12, life = 0.6, grav = 12) {
   if (!pMat.has(color)) pMat.set(color, new THREE.MeshBasicMaterial({ color }));
   for (let i = 0; i < n; i++) {
     if (parts.length > 220) { const old = parts.shift(); scene.remove(old.m); }
-    const m = new THREE.Mesh(PGEO, pMat.get(color));
+    const m = new THREE.Mesh(look.pixel ? PBOX : PGEO, pMat.get(color));
     const a = Math.random() * Math.PI * 2, s = spd * (0.4 + Math.random() * 0.6);
     m.position.set(x, y, z);
     scene.add(m);
@@ -452,7 +477,7 @@ function directionalBurst(x, y, z, dx, dz, color, n, spd) {
   if (!pMat.has(color)) pMat.set(color, new THREE.MeshBasicMaterial({ color }));
   for (let i = 0; i < n; i++) {
     if (parts.length > 260) { const old = parts.shift(); scene.remove(old.m); }
-    const m = new THREE.Mesh(PGEO, pMat.get(color));
+    const m = new THREE.Mesh(look.pixel ? PBOX : PGEO, pMat.get(color));
     m.position.set(x, y, z); scene.add(m);
     const v = spd * (0.5 + Math.random() * 0.7);
     parts.push({ m, vx: dx * v + (Math.random() - 0.5) * spd * 0.9, vy: 1 + Math.random() * 4, vz: dz * v + (Math.random() - 0.5) * spd * 0.9, life: 0.35, max: 0.35, size: 0.08 + Math.random() * 0.07, grav: 10 });
@@ -673,7 +698,7 @@ function project(x, y, z) {
 function syncEnts(dt, t) {
   for (const e of G.ents.values()) {
     let P = meshes.get(e.id);
-    if (P && (P.cr !== e.cr || P.va !== e.va)) { scene.remove(P.root); P = null; }
+    if (P && (P.cr !== e.cr || P.va !== e.va || P.px !== look.pixel)) { scene.remove(P.root); P = null; }
     if (!P) { P = buildCreature(e.cr, e.va); P.walk = 0; ownMaterials(P); meshes.set(e.id, P); scene.add(P.root); }
     const pod = podium.on ? podium.ids.indexOf(e.id) : -2;
     const hidden = pod === -1 || (pod < 0 && (e.out || e.spec));
@@ -691,6 +716,7 @@ function syncEnts(dt, t) {
     // polvo al correr
     if (e.onGround && sp > 5 && Math.random() < dt * (e.sprinting ? 30 : 9)) dust(e.x - Math.sin(e.yaw) * 0.4, e.y, e.z - Math.cos(e.yaw) * 0.4, e.sprinting ? 2 : 1);
     animateHitReaction(P, e, dt);
+    plushFrame(P, e, dt);
     const carried = !!(e.dizzy > 0 || e.caught > 0) && [...G.ents.values()].some(o => o.hold === e.id && !o.out);
     // inclinación
     let tx = Math.min(0.35, sp * 0.035), tz = Math.sin(P.walk) * 0.06 * Math.min(1, sp / 4);
@@ -775,6 +801,7 @@ function syncEnts(dt, t) {
     }
     // estela de embestida remota
     if (!e.local && e.spT > 0 && Math.random() < 0.6) burst(e.x, e.y + 0.6, e.z, '#ff8a2a', 2, 1, 1, 0.14, 0.35, 0);
+    if (P.px) spriteFrame(P, e);
   }
   for (const [id, P] of meshes) if (!G.ents.has(id)) { scene.remove(P.root); meshes.delete(id); }
 
@@ -959,7 +986,7 @@ function syncHazards(dt, t) {
 }
 function windStreak(x, y, z, dx, dz) {
   if (!pMat.has('#ffffff')) pMat.set('#ffffff', new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-  const m = new THREE.Mesh(PGEO, pMat.get('#ffffff'));
+  const m = new THREE.Mesh(look.pixel ? PBOX : PGEO, pMat.get('#ffffff'));
   m.position.set(x, y, z);
   scene.add(m);
   parts.push({ m, vx: dx * 22, vy: 0, vz: dz * 22, life: 1.2, max: 1.2, size: 0.09, grav: 0 });
@@ -1099,15 +1126,18 @@ function updateCamera(dt) {
   else if (!follow) { cx *= 0.8; cz *= 0.8; }
   const k = Math.min(1, dt * 3);
   camTarget.x += (cx - camTarget.x) * k; camTarget.z += (cz - camTarget.z) * k;
-  const want = new THREE.Vector3(camTarget.x, dist * 0.78, camTarget.z + dist * 0.74);
+  const kd = look.pixel ? 1.42 : 1;
+  const want = new THREE.Vector3(camTarget.x, dist * (look.pixel ? 0.66 : 0.78) * kd, camTarget.z + dist * (look.pixel ? 0.84 : 0.74) * kd);
   camBase.lerp(want, Math.min(1, dt * 2.5));
   camera.position.copy(camBase);
   camera.position.x += (Math.random() - 0.5) * shake;
   camera.position.y += (Math.random() - 0.5) * shake;
   camera.position.z += (Math.random() - 0.5) * shake * 0.5;
   camera.lookAt(camTarget.x + (Math.random() - 0.5) * shake * 0.3, 0.4, camTarget.z);
-  sun.position.set(camTarget.x + 10, 26, camTarget.z + 12);
-  sun.target.position.set(camTarget.x, 0, camTarget.z);
+  // en 2.5D la luz queda fija sobre la arena: si sigue a la cámara, las sombras de los bloques tiemblan
+  const sx = look.pixel ? 0 : camTarget.x, sz = look.pixel ? 0 : camTarget.z;
+  sun.position.set(sx + 10, 26, sz + 12);
+  sun.target.position.set(sx, 0, sz);
 }
 
 // ---------- HUD ----------
@@ -1273,7 +1303,8 @@ function frame(nowMs) {
   stepEffects(dt);
   updateCamera(dt);
   updateHUD(dt);
-  renderer.render(scene, camera);
+  if (look.pixel) { tmpV.set(camTarget.x, 0.6, camTarget.z).project(camera); post.render(scene, camera, Math.min(0.8, Math.max(0.2, tmpV.y * 0.5 + 0.5))); }
+  else renderer.render(scene, camera);
   endFrame();
 }
 

@@ -1,6 +1,9 @@
 // Modelos 3D hechos con primitivas: criaturas originales, orbes, objetos y arenas.
 /* global THREE */
 import { CREATURES, swingOf, domeTop } from './data.js';
+import { look, buildPixelCreature, buildPixelArena } from './pixel.js';
+import { addFur } from './plush.js';
+import { STYLE } from './estilo.js';
 
 const matCache = new Map();
 function mat(color, o = {}) {
@@ -42,6 +45,7 @@ function eyes(head, y, z, spread = 0.17, size = 0.075, sleepy = false) {
 }
 
 export function buildCreature(crIndex, variant) {
+  if (look.pixel) return buildPixelCreature(crIndex, variant, buildOrb);
   const cr = CREATURES[crIndex];
   const P = variant ? cr.alt : cr.pal;
   const root = new THREE.Group();
@@ -152,7 +156,8 @@ export function buildCreature(crIndex, variant) {
   const orb = buildOrb(0.95, 0.78); orb.visible = false; orb.position.y = 0.85; root.add(orb);
   parts.orb = orb;
   parts.ghost = ghost;
-  parts.cr = crIndex; parts.va = variant;
+  parts.cr = crIndex; parts.va = variant; parts.px = false;
+  if (STYLE === 'peluche') parts.furList = addFur(parts, cr.id, SPH);
   return parts;
 }
 
@@ -272,6 +277,7 @@ function tree(parent, x, z, s, leaf = '#3fae56') {
 }
 
 export function buildArena(a) {
+  if (look.pixel) return buildPixelArena(a);
   const env = new THREE.Group();
   const field = new THREE.Group();
   const lava = a.hazard === 'lava', mine = a.id === 'mina', toxic = a.id === 'ruinas';
