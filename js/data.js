@@ -123,7 +123,7 @@ export const ARENAS = [
     desc: 'Campo redondo sobre el lago. Peligro: trombas de agua que te lanzan por los aires.',
     tip: 'Si caes cerca del borde, mantén agarrar para colgarte. En el agua aún puedes nadar a la orilla.',
     shapes: [{ k: 'cyl', x: 0, z: 0, r: 10.5 }],
-    pillars: [], blocks: [],
+    pillars: [], blocks: [], lever: [0, 0],
     spawns: ring(6.2, 8, 0),
     sky: '#8fd3ff', fog: '#bfe6ff',
   },
@@ -137,7 +137,7 @@ export const ARENAS = [
       { k: 'box', x: 0, z: -2.6, w: 8, d: 1.7 },
       { k: 'box', x: 0, z: 2.6, w: 8, d: 1.7 },
     ],
-    pillars: [{ x: -9.5, z: -1.5, r: 0.7, h: 2.2 }, { x: 9.5, z: 1.5, r: 0.7, h: 2.2 }], blocks: [],
+    pillars: [{ x: -9.5, z: -1.5, r: 0.7, h: 2.2 }, { x: 9.5, z: 1.5, r: 0.7, h: 2.2 }], blocks: [], lever: [-8.5, 2.2],
     spawns: [[-8.5, -3], [8.5, 3], [-8.5, 3], [8.5, -3], [-11.5, 0], [11.5, 0], [-6, 0], [6, 0]],
     sky: '#ffd6a8', fog: '#ffe7cc',
   },
@@ -148,7 +148,7 @@ export const ARENAS = [
     shapes: [{ k: 'ring', x: 0, z: 0, r: 11, ri: 3.4 }],
     pillars: [
       { x: 7.2, z: 0, r: 0.8, h: 2.6 }, { x: -3.6, z: 6.2, r: 0.8, h: 2.6 }, { x: -3.6, z: -6.2, r: 0.8, h: 2.6 },
-    ], blocks: [],
+    ], blocks: [], lever: [-7.2, 0],
     spawns: ring(7.2, 8, Math.PI / 8),
     sky: '#3b2236', fog: '#6a3340',
   },
@@ -162,7 +162,7 @@ export const ARENAS = [
       { k: 'box', x: 0, z: -1, w: 4.4, d: 4.4, solid: true, mv: { amp: 3.5, per: 6.5 } },
       { k: 'box', x: 0, z: 5, w: 11.5, d: 1.6, rail: true },
     ],
-    pillars: [{ x: -11.5, z: -4.5, r: 0.6, h: 2.4 }, { x: 11.5, z: 4, r: 0.6, h: 2.4 }], blocks: [],
+    pillars: [{ x: -11.5, z: -4.5, r: 0.6, h: 2.4 }, { x: 11.5, z: 4, r: 0.6, h: 2.4 }], blocks: [], lever: [-12, 3.5],
     spawns: [[-9.5, -3], [9.5, 3], [-9.5, 3], [9.5, -3], [-12, 0], [12, 0], [-7, 0], [7, 0]],
     sky: '#2a2238', fog: '#3a3150',
   },
@@ -176,11 +176,28 @@ export const ARENAS = [
       { x: -6.5, z: -6.5, w: 3.4, d: 3.4, h: 2.0 }, { x: 6.5, z: 6.5, w: 3.4, d: 3.4, h: 2.0 },
       { x: 6.5, z: -5.5, w: 2.4, d: 2.4, h: 2.0 }, { x: -6.5, z: 5.5, w: 2.4, d: 2.4, h: 2.0 },
       { x: 0, z: 0, w: 2.6, d: 2.6, h: 2.0 },
-    ],
+    ], lever: [0, -4],
     spawns: [[-9, 0], [9, 0], [0, -9], [0, 9], [-9, -9], [9, 9], [-9, 9], [9, -9]],
     sky: '#9ab88a', fog: '#b8d6a0',
   },
+  {
+    id: 'ballena', name: 'Isla Ballena', hazard: 'agua', dome: { a: 11, b: 7.5, H: 3 },
+    desc: 'El lomo de una ballena gigante dormida. Se va sumergiendo durante la partida. Peligro: chorros del espiráculo y oleaje.',
+    tip: 'Al final solo queda la aleta: trepa a ella. El espiráculo avisa antes de soplar.',
+    shapes: [], blocks: [],
+    pillars: [{ x: 0, z: -1.2, r: 0.9, h: 1.7 }],
+    blowhole: [4.5, 1.5], lever: [-5.5, 2.5],
+    spawns: [[-7, 0], [7, 0], [0, 4.5], [0, -4.5], [-4.5, 3.5], [4.5, -3.5], [-4.5, -3.5], [4.5, 3.5]],
+    sky: '#9fd6ff', fog: '#cde9ff',
+  },
 ];
+
+// Isla Ballena: la altura del lomo baja según la escala (1 = a flote, RULES.minScale = casi hundida)
+export function domeTop(arena, s = 1) {
+  if (!arena.dome) return 0;
+  const k = Math.max(0, Math.min(1, (1 - s) / (1 - RULES.minScale)));
+  return 1.2 + (-0.7 - 1.2) * k;
+}
 
 function ring(r, n, off) {
   const out = [];
@@ -200,6 +217,18 @@ export function swingOf(sh, t) {
 
 // Superficie en (x,z): {y, vx, mv} o null si no hay suelo. s = escala de la arena (se encoge), t = reloj de la partida.
 export function surfaceAt(arena, x, z, s = 1, t = 0) {
+  if (arena.dome) {
+    // lomo con forma de cúpula: a medida que se hunde, la parte seca se hace más pequeña
+    const D = arena.dome, top = domeTop(arena, s);
+    for (const p of arena.pillars) {
+      const dx = x - p.x, dz = z - p.z;
+      if (dx * dx + dz * dz <= p.r * p.r) return { y: p.h + top, vx: 0, mv: false, block: true };
+    }
+    const n2 = (x / D.a) ** 2 + (z / D.b) ** 2;
+    if (n2 >= 1) return null;
+    const y = top - D.H + D.H * Math.sqrt(1 - n2);
+    return y > -1.0 ? { y, vx: 0, mv: false } : null;
+  }
   x /= s; z /= s;
   let hit = null;
   for (const sh of arena.shapes) {
@@ -223,6 +252,11 @@ export function surfaceAt(arena, x, z, s = 1, t = 0) {
   return hit;
 }
 
+// Altura real de una columna (en la ballena, la aleta se hunde con ella)
+export const pillarTop = (arena, p, s = 1) => p.h + domeTop(arena, s);
+// Escala horizontal de la arena (la ballena no se encoge: se hunde)
+export const xzScale = (arena, s) => (arena.dome ? 1 : s);
+
 // Altura del suelo en (x,z), o null si no hay suelo.
 export function groundAt(arena, x, z, s = 1, t = 0) {
   const g = surfaceAt(arena, x, z, s, t);
@@ -238,7 +272,10 @@ export const ITEMS = {
   hueso:  { name: 'Garrote de hueso', use: 'weapon', w: 17, msg: '¡Garrote!', desc: 'Más alcance y golpes más fuertes. Se rompe tras 8 golpes.' },
   piedra: { name: 'Piedra trueno', use: 'throw', w: 15, msg: '¡Piedra trueno!', desc: 'Lánzala: aturde a quien toque.' },
   caja:   { name: 'Caja de suministros', use: 'throw', w: 15, msg: '¡Caja!', desc: 'Pesa: llévala despacio y lánzala para un golpe fuerte.' },
+  semillas: { name: 'Lanzasemillas', use: 'weapon', uses: 5, w: 13, msg: '¡Lanzasemillas!', desc: 'Dispara 5 semillas a distancia.' },
+  raqueta: { name: 'Hoja-raqueta', use: 'weapon', uses: 8, w: 13, msg: '¡Hoja-raqueta!', desc: 'Golpe amplio que empuja lejos y devuelve lo que te lancen.' },
 };
+ITEMS.hueso.uses = 8;
 export const ITEM_KEYS = Object.keys(ITEMS);
 
 export const BOT_NAMES = ['Bolita', 'Trueno', 'Pompita', 'Ramón', 'Chispa', 'Nube', 'Guijarro', 'Brasa'];
@@ -250,6 +287,9 @@ export const RULES = {
   minScale: 0.42,
   // Ruinas Tóxicas: en vez de encogerse, avanza una niebla desde los bordes
   fogStart: 18, fogTime: 50, fogFrom: 17, fogTo: 3.2, fogH: 1.4,
+  // Isla Ballena: empieza a sumergirse antes y tarda más
+  sinkStart: 15, sinkTime: 55,
+  leverCd: 14,          // segundos de espera entre usos de la palanca
 };
 
 // Radio libre de niebla en el segundo t de partida (Infinity si aún no hay niebla)

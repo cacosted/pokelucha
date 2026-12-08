@@ -35,6 +35,19 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff;color:var(--in
 .ready.on{background:var(--leaf);color:#fff}
 #btnReady.on{background:var(--leaf);color:#fff}
 .pop.item{color:#fff3b0;font-size:18px}
+/* resultados */
+#results .card{width:min(680px,100%)}
+#resMedals{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.medal{display:flex;gap:8px;align-items:center;background:var(--mist);border:2px solid var(--ink);border-radius:12px;padding:6px 8px;font-size:13px;font-weight:600;line-height:1.25}
+.medal b{font-weight:800}
+.mIco{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--gold);border:3px solid var(--c);color:var(--ink);font-size:17px;box-shadow:0 2px 0 var(--ink)}
+.resWrap{overflow-x:auto}
+#resTable{border-collapse:collapse;width:100%;font-size:14px;font-weight:700}
+#resTable th,#resTable td{border-bottom:2px solid var(--mist);padding:5px 6px;text-align:center;white-space:nowrap}
+#resTable th{font-size:12px;opacity:.75}
+#resTable td:first-child,#resTable th:first-child{text-align:left}
+#resTable i{font-style:normal;font-size:11px;opacity:.7}
+.lvtag b{font-size:11.5px}
 .pop.cry{color:#fff;font-size:19px;background:var(--ink);-webkit-text-stroke:0;border-radius:12px;padding:0 10px;font-family:'Baloo 2',sans-serif;font-weight:800}
 .screen{position:fixed;inset:0}
 .card{background:var(--paper);border:3px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:16px}
@@ -186,6 +199,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 #tGrab{right:22px;bottom:20px;background:var(--gold)}
 #tSpecial{right:102px;bottom:108px;background:#fff}
 #tEmote{right:176px;bottom:30px;width:52px;height:52px;font-size:11px;background:#fff}
+#tSprint{left:172px;bottom:34px;width:58px;height:58px;font-size:11px;background:#fff}
 @media (max-width:760px){
   .menuCard{top:auto;bottom:10px;max-height:66vh;padding:12px}
   .menuCard .logo{font-size:34px}
@@ -257,7 +271,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
     <div id="lobbyList"></div>
     <button id="btnReady" class="btn lake hidden">¡Estoy listo!</button>
     <div id="hostCtl" style="display:grid;gap:8px">
-      <span class="lbl" style="margin:0">Primer estadio (los siguientes salen al azar)</span>
+      <span class="lbl" style="margin:0" id="mapLbl">Primer estadio (los siguientes salen al azar)</span>
       <div class="maps" id="mapSel"></div>
       <div class="row">
         <button id="btnRemBot" class="btn sm grow">− Bot</button>
@@ -265,6 +279,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
       </div>
       <span class="lbl" style="margin:0">Ajustes</span>
       <div class="opt"><span>Al mejor de</span><div class="seg" id="boSel"></div></div>
+      <div class="opt"><span>Estadio entre partidas</span><div class="seg" id="repSel"><button data-rep="0">Cambiar</button><button data-rep="1">Repetir</button></div></div>
       <div class="opt"><span>Peligros del estadio</span><button id="btnHz" class="btn sm">Activados</button></div>
       <div class="opt"><span>Bots</span><div class="seg" id="diffSel"><button data-df="0">Fácil</button><button data-df="1">Normal</button><button data-df="2">Difícil</button></div></div>
       <button id="btnStart" class="btn coral big">Empezar combate</button>
@@ -293,26 +308,29 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
     <div class="keys">
       <span class="h">Acción</span><span class="h">Teclado izquierda</span><span class="h">Teclado derecha</span>
       <span>Moverse</span><span><kbd>W A S D</kbd></span><span><kbd>Flechas</kbd></span>
+      <span>Esprintar (mantener)</span><span><kbd>Mayús izq.</kbd></span><span><kbd>Ctrl dcho.</kbd> / <kbd>Num 5</kbd></span>
       <span>Saltar</span><span><kbd>Espacio</kbd></span><span><kbd>Mayús dcha.</kbd> / <kbd>Intro</kbd></span>
       <span>Golpe</span><span><kbd>J</kbd> / clic izq.</span><span><kbd>,</kbd> / <kbd>Num 1</kbd></span>
       <span>Agarrar (mantener) y soltar para lanzar</span><span><kbd>K</kbd> / clic dcho.</span><span><kbd>.</kbd> / <kbd>Num 2</kbd></span>
       <span>Ataque especial</span><span><kbd>L</kbd> / <kbd>E</kbd></span><span><kbd>-</kbd> / <kbd>Num 3</kbd></span>
       <span>Burla (grita su nombre)</span><span><kbd>Q</kbd></span><span><kbd>'</kbd> / <kbd>Num 4</kbd></span>
     </div>
-    <p><b>Mando:</b> stick izquierdo para moverse, <kbd>A</kbd> saltar, <kbd>X</kbd> golpe, <kbd>B</kbd> o gatillos para agarrar, <kbd>Y</kbd> especial, <kbd>Select</kbd> o pulsar un stick para la burla. Pulsa cualquier botón del mando en el menú para unirte como jugador local.</p>
+    <p><b>Mando:</b> stick izquierdo para moverse, <kbd>A</kbd> saltar, <kbd>X</kbd> golpe, <kbd>B</kbd> o gatillos para agarrar, <kbd>Y</kbd> especial, pulsar el stick izquierdo para esprintar, <kbd>Select</kbd> o pulsar el stick derecho para la burla. Pulsa cualquier botón del mando en el menú para unirte como jugador local.</p>
     <h3>Trucos</h3>
     <ul>
       <li>Golpe en el aire mientras corres = <b>patada voladora</b>, más fuerte.</li>
+      <li><b>Esprintar</b> te hace mucho más rápido pero gasta aguante. Si golpeas mientras esprintas haces un <b>Placaje</b> que empuja mucho más.</li>
       <li>Si estás mareado, machaca botones para despertar antes.</li>
-      <li>Si caes al agua puedes <b>nadar</b> mientras te quede aguante: la barra se va gastando. Acércate a la orilla y salta para trepar. Si caes mareado, te hundes directamente. En la lava no se nada.</li>
+      <li>Si caes al agua puedes <b>nadar</b> mientras te quede aguante: la barra se va gastando. Acércate a la orilla y salta para trepar. Si caes mareado, te hundes directamente. En la lava no se nada. En el agua también se pelea: puedes dar golpes flojos y <b>agarrar a otro nadador para hundirlo</b> (le quitas aguante mientras lo sujetas).</li>
       <li>Agarrar a alguien despierto solo lo arrastra un momento; a un mareado lo puedes llevar en alto.</li>
       <li>Si te caes andando por un borde, te quedas <b>colgado</b> de las manos; si te han lanzado, <b>mantén agarrar</b> para colgarte. Salta para subir. Colgado gastas aguante y cada golpe que te den en las manos te quita más: si se acaba, te sueltas.</li>
       <li>Para <b>trepar</b> a una columna o a las ruinas altas, empuja contra la pared y mantén agarrar. También gasta aguante.</li>
-      <li>Aparecen <b>objetos</b>: la <b>baya</b> recupera aguante y quita el mareo, la <b>poción</b> carga el especial, el <b>garrote de hueso</b> pega más fuerte y más lejos (golpe para usarlo, agarrar para lanzarlo), la <b>piedra trueno</b> aturde a quien toque al lanzarla y la <b>caja de suministros</b> pesa pero da un golpe enorme.</li>
+      <li>Aparecen <b>objetos</b>: la <b>baya</b> recupera aguante y quita el mareo, la <b>poción</b> carga el especial, el <b>garrote de hueso</b> pega más fuerte y más lejos (golpe para usarlo, agarrar para lanzarlo), la <b>piedra trueno</b> aturde a quien toque al lanzarla, la <b>caja de suministros</b> pesa pero da un golpe enorme, el <b>lanzasemillas</b> dispara 5 semillas a distancia y la <b>hoja-raqueta</b> empuja muy lejos y <b>devuelve</b> lo que te lancen si golpeas a tiempo.</li>
+      <li>Cada estadio tiene una <b>palanca</b>: agárrala para lanzar su peligro contra los demás. Después tarda un rato en recargarse.</li>
       <li>Aparecen <b>orbes</b> en el suelo: agárralos y lánzalos. Si le das a un rival, queda <b>atrapado</b> dentro y sale volando con cualquier golpe. Cuanto menos mareado esté, antes se escapa; si está mareado, casi no puede. El atrapado puede machacar botones para escapar antes.</li>
       <li>Cada criatura tiene su propio ataque especial. La barra de especial se llena rápido al <b>recibir</b> daño y poco a poco al <b>darlo</b>: si vas perdiendo, lo tendrás antes. Cuando está llena, tu criatura suelta chispas. En el calentamiento empieza llena para que lo pruebes.</li>
       <li>A los 45 segundos empieza la muerte súbita: la arena se encoge. En las Ruinas Tóxicas, en cambio, avanza una niebla venenosa desde los bordes: dentro pierdes aguante y, si te mareas, te desmayas. Sube a las ruinas altas para librarte.</li>
-      <li>Cada estadio tiene su peligro: trombas de agua en el Lago, ráfagas de viento en las Islas, rocas ardientes en el Cráter, vagonetas sin frenos en la Mina (la vía parpadea antes) y géiseres de lodo en las Ruinas. Fíjate en los círculos del suelo: avisan dónde va a caer. El anfitrión puede desactivarlos y elegir la dificultad de los bots.</li>
+      <li>Cada estadio tiene su peligro: trombas de agua en el Lago, ráfagas de viento en las Islas, rocas ardientes en el Cráter, vagonetas sin frenos en la Mina (la vía parpadea antes), géiseres de lodo en las Ruinas y el espiráculo de la Isla Ballena. En los estadios con agua, a veces llega <b>oleaje</b> que aleja de la orilla a los que nadan. La Isla Ballena no se encoge: se va <b>hundiendo</b> y al final solo queda la aleta. Fíjate en los círculos del suelo: avisan dónde va a caer. El anfitrión puede desactivarlos y elegir la dificultad de los bots.</li>
     </ul>
     <button class="btn coral" data-close>Entendido</button>
   </div>
@@ -341,12 +359,21 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
   <button class="tb" id="tJump" data-b="jump">Salto</button>
   <button class="tb" id="tGrab" data-b="grab">Agarrar</button>
   <button class="tb" id="tEmote" data-b="emote">Burla</button>
+  <button class="tb" id="tSprint" data-b="sprint">Correr</button>
+</div>
+<div id="results" class="screen modal hidden">
+  <div class="card">
+    <h2 id="resTitle">Fin del combate</h2>
+    <div id="resMedals"></div>
+    <div class="resWrap"><table id="resTable"></table></div>
+    <button class="btn coral" data-close>Seguir</button>
+  </div>
 </div>
 <div id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <!-- Versión de los archivos: cámbiala en cada publicación para que nadie mezcle archivos viejos en caché -->
-<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261207d","./js/game.js":"./js/game.js?v=20261207d","./js/data.js":"./js/data.js?v=20261207d","./js/models.js":"./js/models.js?v=20261207d","./js/net.js":"./js/net.js?v=20261207d","./js/input.js":"./js/input.js?v=20261207d","./js/audio.js":"./js/audio.js?v=20261207d"}}</script>
-<script type="module" src="js/main.js?v=20261207d"></script>
+<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261208a","./js/game.js":"./js/game.js?v=20261208a","./js/data.js":"./js/data.js?v=20261208a","./js/models.js":"./js/models.js?v=20261208a","./js/net.js":"./js/net.js?v=20261208a","./js/input.js":"./js/input.js?v=20261208a","./js/audio.js":"./js/audio.js?v=20261208a"}}</script>
+<script type="module" src="js/main.js?v=20261208a"></script>
 </body>
 </html>

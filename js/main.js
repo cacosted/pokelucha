@@ -1,5 +1,5 @@
 /* global THREE */
-import { CREATURES, ARENAS, TYPES, SLOT_COLORS, RULES, DIFFICULTY, ITEMS, statPips } from './data.js';
+import { CREATURES, ARENAS, TYPES, SLOT_COLORS, RULES, DIFFICULTY, ITEMS, statPips, xzScale, groundAt } from './data.js';
 import { G, arena, newMatch, makeEnt, localEnts, allEnts, respawn, setBots, canStart, startMatch, onPhase, tick, serialize, ingest, hazardEvents, winsNeeded, holdKind, fogNow, cartX, CART_SPAN } from './game.js';
 import { buildCreature, buildItem, buildArena, buildCrown, buildPodium } from './models.js';
 import { initInput, readControl, endFrame, touch, connectedPads, anyPadButton, CONTROL_LABELS } from './input.js';
@@ -62,7 +62,7 @@ const net = { room: null, kind: 'none', sub: null, code: null, pubT: 0, lobbyT: 
 let slots = loadSlots();
 try {
   const p = JSON.parse(localStorage.getItem('pokelucha-prefs') || 'null');
-  if (p) G.prefs = { hz: p.hz !== false, df: Math.max(0, Math.min(2, p.df | 0)), bo: RULES.bestOf.includes(p.bo | 0) ? p.bo | 0 : 3 };
+  if (p) G.prefs = { hz: p.hz !== false, df: Math.max(0, Math.min(2, p.df | 0)), bo: RULES.bestOf.includes(p.bo | 0) ? p.bo | 0 : 3, rep: !!p.rep };
 } catch (e) { /* sin almacenamiento */ }
 function savePrefs() { try { localStorage.setItem('pokelucha-prefs', JSON.stringify(G.prefs)); } catch (e) { /* */ } }
 
@@ -280,6 +280,11 @@ $('boSel').addEventListener('click', e => {
 });
 $('btnReady').onclick = () => { G.ready = !G.ready; if (G.ready) sfx('ready'); renderLobby(true); };
 $('btnSpec').onclick = () => nextSpec();
+$('repSel').addEventListener('click', e => {
+  const b = e.target.closest('[data-rep]');
+  if (!b || !G.isHost || !G.M || G.M.ph !== 'lobby') return;
+  G.M.rep = b.dataset.rep === '1'; G.prefs.rep = G.M.rep; savePrefs(); renderLobby(true);
+});
 $('btnStart').onclick = () => {
   if (!G.isHost || !G.M || G.M.ph !== 'lobby') return;
   if (!canStart()) { toast('Hace falta al menos otra criatura: añade un bot o espera a alguien.'); return; }
@@ -399,7 +404,7 @@ function popup(x, y, z, text, cls) {
   $('pops').appendChild(d);
   popEls.push({ d, x, y, z, life: 1.1 });
 }
-const HIT_COLORS = { punch: '#ffffff', kick: '#ffe56a', throw: '#ffffff', fuego: '#ff8a2a', agua: '#5cc0ff', planta: '#5bd06d', electrico: '#ffe14a', roca: '#c9a36b', orb: '#7ff3e8', capture: '#2fd6c9', hueso: '#f3ead8', caja: '#e0a66a' };
+const HIT_COLORS = { punch: '#ffffff', kick: '#ffe56a', throw: '#ffffff', fuego: '#ff8a2a', agua: '#5cc0ff', planta: '#5bd06d', electrico: '#ffe14a', roca: '#c9a36b', orb: '#7ff3e8', capture: '#2fd6c9', hueso: '#f3ead8', caja: '#e0a66a', placaje: '#ffd27a', raqueta: '#7ddf6a', semilla: '#d9a441', dunk: '#bfe8ff' };
 // polvo al correr, saltar y caer
 function dust(x, y, z, n) {
   const c = arena().id === 'mina' ? '#b7a9c4' : arena().hazard === 'lava' ? '#8a6a6a' : '#f1e9da';
@@ -422,7 +427,7 @@ function feed(t) {
 
 // ---------- sensación de impacto ----------
 let shake = 0, hitstop = 0, slowmo = 0;
-const HEAVY = new Set(['kick', 'throw', 'fuego', 'roca', 'orb', 'capture', 'hueso', 'caja']);
+const HEAVY = new Set(['kick', 'throw', 'fuego', 'roca', 'orb', 'capture', 'hueso', 'caja', 'placaje', 'raqueta']);
 const STAR_TINT = { fuego: '#ffb066', agua: '#bfe8ff', electrico: '#fff07a', planta: '#c8ffb0', roca: '#ffe2b0', capture: '#a8fff5' };
 const WHITE = new THREE.Color('#ffffff');
 const starTex = (() => {
@@ -469,6 +474,8 @@ function impact(f) {
   shake = Math.max(shake, (heavy ? 0.6 : 0.3) * (mine ? 1 : 0.45));
   if (mine && f.kind !== 'capture') hitstop = Math.max(hitstop, heavy ? 0.09 : 0.055);
   if (f.kind === 'caja') { burst(f.x, f.y, f.z, '#b9824a', 16, 5, 4, 0.16, 0.7); sfx('crack'); }
+  if (f.kind === 'dunk') { burst(f.x, -1.0, f.z, '#bfe8ff', 10, 2, 3, 0.14, 0.5); sfx('dunk'); }
+  if (f.kind === 'placaje') popup(f.x, f.y + 1.6, f.z, '¡Placaje!', 'good');
   if (f.d > 0 && (f.kind === 'kick' || f.kind === 'fuego' || f.kind === 'roca' || f.kind === 'hueso' || f.kind === 'caja')) popup(f.x, f.y + 1.3, f.z, ['¡PUM!', '¡ZAS!', '¡PAF!'][Math.floor(Math.random() * 3)], 'hit');
 }
 // Cada criatura tiene sus propios materiales para poder iluminarla al recibir un golpe.
@@ -598,9 +605,13 @@ function startPodium() {
   if (!podium.ids.length) return;
   if (!podium.g) { podium.g = buildPodium(); podium.g.position.copy(POD_BASE); }
   scene.add(podium.g); podium.on = true; podium.t = 0;
+  // foto de la partida para la pantalla de resultados (en la sala se borran las victorias)
+  const all = (M.r && M.r.length ? M.r : allEnts().map(e => e.id)).filter(id => G.ents.has(id));
+  podium.snap = { ids: all, w: Object.assign({}, M.w), winName: M.winName, names: {}, crs: {}, cols: {} };
+  for (const id of all) { const e = G.ents.get(id); podium.snap.names[id] = e.name; podium.snap.crs[id] = e.cr; podium.snap.cols[id] = colOf(e); }
   sfx('confetti');
 }
-function endPodium() { if (!podium.on) return; podium.on = false; scene.remove(podium.g); }
+function endPodium() { if (!podium.on) return; podium.on = false; scene.remove(podium.g); showResults(); }
 function posePodium(P, e, i, dt, t) {
   const [x, h] = POD_SPOTS[i];
   const hop = i === 0 ? Math.abs(Math.sin(t * 5)) * 0.35 : 0;
@@ -678,7 +689,7 @@ function syncEnts(dt, t) {
     P.root.position.set(e.x, e.y + bob, e.z);
     P.root.rotation.y = e.yaw + (e.emT > 0 && e.emK === 1 ? (1.3 - e.emT) * 11 : 0);
     // polvo al correr
-    if (e.onGround && sp > 5 && Math.random() < dt * 9) dust(e.x - Math.sin(e.yaw) * 0.3, e.y, e.z - Math.cos(e.yaw) * 0.3, 1);
+    if (e.onGround && sp > 5 && Math.random() < dt * (e.sprinting ? 30 : 9)) dust(e.x - Math.sin(e.yaw) * 0.4, e.y, e.z - Math.cos(e.yaw) * 0.4, e.sprinting ? 2 : 1);
     animateHitReaction(P, e, dt);
     const carried = !!(e.dizzy > 0 || e.caught > 0) && [...G.ents.values()].some(o => o.hold === e.id && !o.out);
     // inclinación
@@ -688,6 +699,7 @@ function syncEnts(dt, t) {
     else if (e.hang) { tx = 0.1; tz = Math.sin(t * 3) * 0.04; }
     else if (e.climbing) tx = -0.12;
     else if (e.kick > 0) tx = -0.7;
+    else if (e.sprinting) tx += 0.25;
     else if (e.punchAnim > 0) tx += 0.35;
     if (!e.onGround && e.dizzy > 0 && !carried && e.vy > 1) tz += t * 12;
     P.tilt.rotation.x += (tx - P.tilt.rotation.x) * Math.min(1, dt * 12);
@@ -874,7 +886,12 @@ function syncHazards(dt, t) {
     let h = hzMeshes.get(ev.id);
     if (!h) {
       h = { k: ev.k, active: false, g: new THREE.Group() };
-      if (ev.k === 'cart') {
+      if (ev.k === 'wave') {
+        const w = new THREE.Mesh(new THREE.TorusGeometry(1, 0.35, 8, 64), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
+        w.rotation.x = Math.PI / 2; w.position.y = -1.15; w.visible = false; h.g.add(w); h.wave = w;
+        scene.add(h.g);
+        if (mode !== 'menu') banner('¡Oleaje!', 'go', 'Si estás nadando, ¡vuelve a la orilla ya!', 1.4);
+      } else if (ev.k === 'cart') {
         const sc = G.scale;
         const warn = new THREE.Mesh(new THREE.PlaneGeometry(11.5 * sc, 1.8 * sc), new THREE.MeshBasicMaterial({ color: '#ffd23a', transparent: true, opacity: 0.6, depthWrite: false }));
         warn.rotation.x = -Math.PI / 2; warn.position.set(0, 0.14, ev.z * sc); h.g.add(warn); h.warn = warn;
@@ -901,6 +918,12 @@ function syncHazards(dt, t) {
     }
     if (h.disc) h.disc.material.opacity = 0.3 + Math.abs(Math.sin(t * 8)) * 0.3;
     if (h.rock) { h.rock.position.y = 0.6 + ev.w * 9; h.rock.rotation.x += dt * 4; h.rock.visible = ev.w > 0; }
+    if (h.wave) {
+      h.wave.visible = ev.w <= 0;
+      const k = 1 - Math.max(0, ev.a) / 2.6;
+      h.wave.scale.set(11 + k * 18, 11 + k * 18, 1 + k);
+      h.wave.material.opacity = 0.85 * (1 - k * 0.7);
+    }
     if (h.cart) {
       const blink = Math.floor(t * 6) % 2;
       h.warn.material.opacity = ev.w > 0 ? (blink ? 0.65 : 0.12) : 0;
@@ -913,6 +936,7 @@ function syncHazards(dt, t) {
     if (nowActive && !h.active) {
       h.active = true;
       if (ev.k === 'cart') { sfx('cart'); shake = Math.max(shake, 0.25); }
+      else if (ev.k === 'wave') sfx('wave');
       else if (ev.k === 'gas') {
         for (let i = 0; i < 4; i++) burst(ev.x, 0.2 + i * 0.6, ev.z, i % 2 ? '#b46ae0' : '#9be05a', 10, 1.5, 8 + i * 2, 0.2, 0.9, 12);
         sfx('splash');
@@ -939,6 +963,71 @@ function windStreak(x, y, z, dx, dz) {
   m.position.set(x, y, z);
   scene.add(m);
   parts.push({ m, vx: dx * 22, vy: 0, vz: dz * 22, life: 1.2, max: 1.2, size: 0.09, grav: 0 });
+}
+
+// ---------- palanca del estadio ----------
+let leverN = null, leverAnim = 0;
+const leverTag = document.createElement('div'); leverTag.className = 'ntag lvtag'; leverTag.innerHTML = '<b></b>';
+function syncLever(dt, t) {
+  const L = arenaObj && arenaObj.lever, M = G.M, a = arena();
+  const xs0 = L ? xzScale(a, G.scale) : 1;
+  const on = !!(L && M && M.hz && mode !== 'menu' && groundAt(a, a.lever[0] * xs0, a.lever[1] * xs0, G.scale, G.pt) !== null);
+  if (L) L.g.visible = on;
+  if (!leverTag.parentNode) $('tags').appendChild(leverTag);
+  if (!on) { leverTag.style.display = 'none'; leverN = M ? M.lvN : null; return; }
+  if (leverN !== null && M.lvN !== leverN) {
+    leverAnim = 0.5; sfx('lever');
+    const xs = xzScale(a, G.scale);
+    popup(a.lever[0] * xs, 2.2, a.lever[1] * xs, '¡Palanca!', 'good');
+  }
+  leverN = M.lvN;
+  if (leverAnim > 0) leverAnim -= dt;
+  L.arm.rotation.z = leverAnim > 0 ? -0.6 : 0.5;
+  const ready = !(M.lv > 0);
+  L.knob.material.emissiveIntensity = ready ? 0.4 + Math.abs(Math.sin(t * 4)) * 0.6 : 0.05;
+  L.knob.material.color.set(ready ? '#ff5d4d' : '#6a6f7a');
+  // etiqueta encima de la palanca
+  const wp = new THREE.Vector3(); L.knob.getWorldPosition(wp);
+  const p = project(wp.x, wp.y + 0.6, wp.z);
+  if (!p) { leverTag.style.display = 'none'; return; }
+  leverTag.style.display = '';
+  leverTag.style.transform = `translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
+  const txt = ready ? 'Palanca · agarrar' : 'Recargando ' + Math.ceil(M.lv) + ' s';
+  if (leverTag.firstChild.textContent !== txt) leverTag.firstChild.textContent = txt;
+  leverTag.style.setProperty('--c', ready ? '#ff5d4d' : '#6a6f7a');
+}
+
+// ---------- resultados del combate ----------
+function showResults() {
+  const snap = podium.snap;
+  if (!snap || mode === 'menu') return;
+  const rows = snap.ids.map(id => {
+    const loc = G.stats.get(id), rem = G.rstats.get(id);
+    const v = loc ? [loc.dmg, loc.it, loc.th, loc.out, loc.ko] : rem || [0, 0, 0, 0, []];
+    return { id, name: snap.names[id], cr: snap.crs[id], col: snap.cols[id], w: snap.w[id] | 0, dmg: Math.round(v[0] || 0), it: v[1] | 0, th: v[2] | 0, out: v[3] | 0, ko: 0, koList: Array.isArray(v[4]) ? v[4] : [] };
+  });
+  for (const r of rows) for (const k of r.koList) { const t = rows.find(o => o.id === k); if (t) t.ko++; }
+  rows.sort((a, b) => b.w - a.w || b.ko - a.ko || b.dmg - a.dmg);
+  const best = (key, label, desc, low) => {
+    const vals = rows.map(r => r[key]);
+    const target = low ? Math.min(...vals) : Math.max(...vals);
+    if (!low && target <= 0) return null;
+    if (low && target === Math.max(...vals)) return null;
+    const who = rows.filter(r => r[key] === target);
+    return who.length === 1 ? { who: who[0], label, desc } : null;
+  };
+  const medals = [
+    best('ko', 'Medalla Empujón', 'mandó más rivales fuera'),
+    best('dmg', 'Medalla Puño', 'hizo más daño'),
+    best('th', 'Medalla Lanzador', 'lanzó más cosas y rivales'),
+    best('it', 'Medalla Recolector', 'cogió más objetos'),
+    best('out', 'Medalla Roca', 'fue quien menos se cayó', true),
+  ].filter(Boolean);
+  $('resTitle').textContent = snap.winName ? '¡' + snap.winName + ' gana el combate!' : 'Fin del combate';
+  $('resMedals').innerHTML = medals.map(m => `<div class="medal"><span class="mIco" style="--c:${m.who.col}">★</span><span><b>${esc(m.label)}</b><br>${esc(m.who.name)} ${esc(m.desc)}</span></div>`).join('') || '<p>Sin medallas esta vez.</p>';
+  $('resTable').innerHTML = '<tr><th>Jugador</th><th>Partidas</th><th>Rivales fuera</th><th>Caídas</th><th>Daño</th><th>Objetos</th></tr>' +
+    rows.map(r => `<tr><td><span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid var(--ink);background:${r.col}"></span> ${esc(r.name)} <i>${esc(CREATURES[r.cr] ? CREATURES[r.cr].name : '')}</i></td><td>${r.w}</td><td>${r.ko}</td><td>${r.out}</td><td>${r.dmg}</td><td>${r.it}</td></tr>`).join('');
+  $('results').classList.remove('hidden');
 }
 
 // ---------- niebla tóxica ----------
@@ -1026,9 +1115,9 @@ let hudT = 0, lastCount = null, lastRt = 0, lobbySig = '';
 function hint() {
   const s = slots[0];
   if (!s) return '';
-  if (s.ctrl === 'kbA') return 'WASD moverse · J o clic: golpe · K o clic dcho. (mantener): agarrar · L: especial · Espacio: saltar · Esc: pausa';
-  if (s.ctrl === 'kbB') return 'Flechas moverse · , golpe · . agarrar · - especial · Mayús dcha.: saltar';
-  if (s.ctrl.startsWith('pad')) return 'Mando: X golpe · B agarrar · Y especial · A saltar';
+  if (s.ctrl === 'kbA') return 'WASD moverse · Mayús izq.: esprintar · J o clic: golpe · K o clic dcho. (mantener): agarrar · L: especial · Espacio: saltar · Q: burla · Esc: pausa';
+  if (s.ctrl === 'kbB') return 'Flechas moverse · Ctrl dcho.: esprintar · , golpe · . agarrar · - especial · Mayús dcha.: saltar';
+  if (s.ctrl.startsWith('pad')) return 'Mando: X golpe · B agarrar · Y especial · A saltar · pulsar stick izq.: esprintar';
   return '';
 }
 function updateHUD(dt) {
@@ -1056,9 +1145,9 @@ function updateHUD(dt) {
   hudT = 0.2;
   const ph = M ? M.ph : 'lobby';
   const toxicNow = ph === 'play' && fogNow() < Infinity;
-  $('roundLbl').textContent = !M ? 'Buscando al anfitrión…' : ph === 'lobby' ? (lastRt ? '¡Todos listos! Empieza en ' + lastRt + '…' : 'Calentamiento') : toxicNow ? '¡La niebla tóxica avanza!' : ph === 'play' && M.t > RULES.suddenDeathAt && !arena().toxic ? 'Muerte súbita: la arena se encoge' : ph === 'play' ? `Partida ${M.n || 1} · al mejor de ${M.bo || 3}` : ph === 'count' ? '¡Preparados!' : 'Fin de la partida';
+  $('roundLbl').textContent = !M ? 'Buscando al anfitrión…' : ph === 'lobby' ? (lastRt ? '¡Todos listos! Empieza en ' + lastRt + '…' : 'Calentamiento') : toxicNow ? '¡La niebla tóxica avanza!' : ph === 'play' && arena().dome && M.t > RULES.sinkStart ? '¡La ballena se sumerge!' : ph === 'play' && M.t > RULES.suddenDeathAt && !arena().toxic && !arena().dome ? 'Muerte súbita: la arena se encoge' : ph === 'play' ? `Partida ${M.n || 1} · al mejor de ${M.bo || 3}` : ph === 'count' ? '¡Preparados!' : 'Fin de la partida';
   const tm = $('timer');
-  if (M && ph === 'play') { const s = Math.floor(M.t); tm.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); tm.classList.toggle('sd', toxicNow || (M.t > RULES.suddenDeathAt && !arena().toxic)); }
+  if (M && ph === 'play') { const s = Math.floor(M.t); tm.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); tm.classList.toggle('sd', toxicNow || (arena().dome ? M.t > RULES.sinkStart : M.t > RULES.suddenDeathAt && !arena().toxic)); }
   else tm.textContent = '';
 
   // clasificación
@@ -1078,7 +1167,7 @@ function updateHUD(dt) {
     const spc = Math.floor(Math.max(0, Math.min(100, e.charge || 0)));
     const inFog = fogNow() < Infinity && Math.hypot(e.x, e.z) > fogNow() && e.y < RULES.fogH;
     const state = e.out ? (e.spec ? 'espectador' : 'fuera') : e.caught > 0 ? '¡atrapado!' : e.dizzy > 0 ? '¡machaca botones!' : e.swim ? '¡nada y salta!'
-      : e.hang ? '¡salta para subir!' : e.climbing ? 'trepando' : inFog ? '¡sal de la niebla!' : e.item ? 'con ' + ITEMS[e.item].name.toLowerCase() : cr.name;
+      : e.hang ? '¡salta para subir!' : e.climbing ? 'trepando' : e.sprinting ? '¡a toda prisa!' : inFog ? '¡sal de la niebla!' : e.item ? 'con ' + ITEMS[e.item].name.toLowerCase() : cr.name;
     return `<div class="meter ${e.dizzy > 0 ? 'dz' : ''}" style="border-color:${colOf(e)}"><div class="mt"><span>${esc(e.name)}</span><span>${esc(state)}</span></div>
       <div class="bar"><s class="${e.st < 35 ? 'low' : ''}" style="width:${Math.max(0, Math.min(100, e.st))}%"></s></div><div class="spRow ${spc >= 100 ? 'full' : ''}"><span>${spc >= 100 ? '¡Especial listo!' : 'Especial'}</span><div class="sp"><s style="width:${spc}%"></s></div></div></div>`;
   }).join('');
@@ -1095,7 +1184,7 @@ function renderLobby(force) {
   const list = allEnts();
   const online = mode === 'online';
   const readyOf = e => (e.local ? G.ready : !!G.devReady.get(e.dev));
-  const sig = JSON.stringify([G.isHost, M && M.a, M && M.hz, M && M.df, M && M.bo, list.map(e => [e.id, e.name, e.cr, e.bot, !e.bot && readyOf(e)]), net.code, !!M, G.ready]);
+  const sig = JSON.stringify([G.isHost, M && M.a, M && M.hz, M && M.df, M && M.bo, M && M.rep, list.map(e => [e.id, e.name, e.cr, e.bot, !e.bot && readyOf(e)]), net.code, !!M, G.ready]);
   if (!force && sig === lobbySig) return;
   lobbySig = sig;
   $('lobbyTitle').textContent = mode === 'online' ? 'Código de sala' : 'Partida local';
@@ -1110,8 +1199,10 @@ function renderLobby(force) {
   $('btnReady').textContent = G.ready ? 'Listo ✓ (pulsa para cancelar)' : '¡Estoy listo!';
   $('hostCtl').classList.toggle('hidden', !G.isHost || !M);
   $('lobbyWait').classList.toggle('hidden', G.isHost);
-  $('lobbyWait').textContent = M ? `Calentad mientras el anfitrión empieza. Al mejor de ${M.bo || 3} · Peligros: ${M.hz ? 'sí' : 'no'} · Bots: ${DIFFICULTY[M.df | 0].name.toLowerCase()}.` : 'Calentad mientras el anfitrión empieza…';
+  $('lobbyWait').textContent = M ? `Calentad mientras el anfitrión empieza. Al mejor de ${M.bo || 3} · Peligros: ${M.hz ? 'sí' : 'no'} · Bots: ${DIFFICULTY[M.df | 0].name.toLowerCase()} · Estadio: ${M.rep ? 'se repite' : 'cambia cada partida'}.` : 'Calentad mientras el anfitrión empieza…';
   for (const b of $('boSel').children) b.classList.toggle('on', !!M && +b.dataset.bo === (M.bo || 3));
+  for (const b of $('repSel').children) b.classList.toggle('on', !!M && (b.dataset.rep === '1') === !!M.rep);
+  $('mapLbl').textContent = M && M.rep ? 'Estadio (se repite en todas las partidas)' : 'Primer estadio (los siguientes salen al azar)';
   $('btnHz').textContent = M && M.hz ? 'Activados' : 'Desactivados';
   $('btnHz').classList.toggle('lake', !!(M && M.hz));
   for (const b of $('diffSel').children) b.classList.toggle('on', !!M && +b.dataset.df === (M.df | 0));
@@ -1169,6 +1260,7 @@ function frame(nowMs) {
   syncEnts(dt, t);
   syncHazards(dt, t);
   syncFog(t);
+  syncLever(dt, t);
   // eliminado: blanco y negro un momento
   if (koT > 0) koT -= rawDt;
   canvas.classList.toggle('ko', koT > 0);

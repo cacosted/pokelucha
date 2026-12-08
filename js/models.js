@@ -1,6 +1,6 @@
 // Modelos 3D hechos con primitivas: criaturas originales, orbes, objetos y arenas.
 /* global THREE */
-import { CREATURES, swingOf } from './data.js';
+import { CREATURES, swingOf, domeTop } from './data.js';
 
 const matCache = new Map();
 function mat(color, o = {}) {
@@ -197,6 +197,26 @@ export function buildItem(k) {
     c.scale.set(1, 1.25, 0.9); c.castShadow = true; g.add(c);
     const bolt = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.36, 4), glow('#ffe14a', 1.2));
     bolt.position.set(0, 0, 0.2); bolt.rotation.set(Math.PI / 2, 0, 0.5); g.add(bolt);
+  } else if (k === 'semillas') {
+    // lanzasemillas: una vaina verde con boquilla
+    const pod = new THREE.Group();
+    const body = ball(pod, '#5fbf4a', 0.16, 0, 0, 0, 1, 1, 2.6);
+    body.castShadow = true;
+    for (let i = -1; i <= 1; i++) ball(pod, '#a8e07a', 0.07, 0.11, 0.05, i * 0.17, 1, 1, 1);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.18, 10), mat('#3f8a2f'));
+    tip.rotation.x = Math.PI / 2; tip.position.z = 0.48; pod.add(tip);
+    stick(pod, '#7a5230', 0.04, 0.3, 0, -0.18, -0.1, 0.3, 0, 0);
+    g.add(pod);
+  } else if (k === 'semilla') {
+    ball(g, '#d9a441', 0.11, 0, 0, 0, 1, 0.8, 1.3).castShadow = false;
+  } else if (k === 'raqueta') {
+    // hoja-raqueta: una hoja grande con mango de rama
+    const r = new THREE.Group();
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), mat('#4fbf4a', { side: THREE.DoubleSide }));
+    leaf.scale.set(1, 1.35, 0.12); leaf.position.y = 0.42; leaf.castShadow = true; r.add(leaf);
+    const vein = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.7, 0.05), mat('#2f7a2a')); vein.position.y = 0.42; r.add(vein);
+    stick(r, '#7a5230', 0.04, 0.4, 0, 0, 0);
+    g.add(r);
   } else if (k === 'caja') {
     // caja de suministros de madera con el emblema del orbe
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), mat('#b9824a'));
@@ -400,9 +420,64 @@ export function buildArena(a) {
       else tree(env, Math.cos(ang) * (r + 8), Math.sin(ang) * (r + 8), 1.2 + (i % 3) * 0.3, '#4f7a3a');
     }
   }
-  for (const p of a.pillars) {
+  let whale = null;
+  if (a.dome) {
+    // la ballena: lomo, aleta, espiráculo, ojos y cola (todo se hunde junto)
+    whale = new THREE.Group();
+    const D = a.dome, top0 = domeTop(a, 1);
+    const back = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat('#4f6f9a'));
+    back.scale.set(D.a, D.H, D.b); back.position.y = top0 - D.H; back.receiveShadow = true; whale.add(back);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20), mat('#dfe8f0'));
+    belly.scale.set(D.a * 0.96, D.H * 0.75, D.b * 0.96); belly.position.y = top0 - D.H - 0.9; whale.add(belly);
+    for (let i = 0; i < 7; i++) { // manchas claras en el lomo
+      const sp = new THREE.Mesh(new THREE.CircleGeometry(0.5 + (i % 3) * 0.25, 18), mat('#7d9cc4'));
+      const x = -6 + i * 2.1, z = (i % 2 ? 1 : -1) * (2 + (i % 3)), n2 = (x / D.a) ** 2 + (z / D.b) ** 2;
+      sp.rotation.x = -Math.PI / 2; sp.position.set(x, top0 - D.H + D.H * Math.sqrt(1 - n2) + 0.03, z); whale.add(sp);
+    }
+    for (const p of a.pillars) { // aleta dorsal
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(p.r * 1.25, p.h + 1.4, 4), mat('#3f5f8a'));
+      fin.scale.set(0.55, 1, 1.4); fin.position.set(p.x, top0 + (p.h + 1.4) / 2 - 0.7, p.z); fin.castShadow = true; whale.add(fin);
+    }
+    const [bx, bz] = a.blowhole;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), mat('#1f2f4a'));
+    hole.rotation.x = -Math.PI / 2; hole.position.set(bx, top0 - D.H + D.H * Math.sqrt(1 - (bx / D.a) ** 2 - (bz / D.b) ** 2) + 0.04, bz); whale.add(hole);
+    for (const sz of [-1, 1]) { // ojos en el morro
+      const ex = D.a * 0.88, ez = sz * D.b * 0.4;
+      ball(whale, '#ffffff', 0.45, ex, top0 - D.H + 0.9, ez); ball(whale, '#141625', 0.25, ex + 0.25, top0 - D.H + 0.95, ez);
+    }
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1, 3), mat('#4f6f9a'));
+    tail.scale.set(1, 0.35, 1.6); tail.rotation.z = Math.PI / 2; tail.position.set(-D.a - 1.6, top0 - D.H + 0.6, 0); whale.add(tail);
+    anim.push(t => { tail.rotation.y = Math.sin(t * 1.2) * 0.3; });
+    field.add(whale);
+    for (let i = 0; i < 9; i++) { // islotes lejanos
+      const ang = (i / 9) * Math.PI * 2, r = 36 + (i % 3) * 6;
+      const rock = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 4, 4 + (i % 3) * 2, 7), mat('#b9937a'));
+      rock.position.set(Math.cos(ang) * r, 0, Math.sin(ang) * r); env.add(rock);
+      tree(env, Math.cos(ang) * r, Math.sin(ang) * r + 0.01, 1, '#2fa24c');
+    }
+  }
+  if (!a.dome) for (const p of a.pillars) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r * 1.1, p.h + 2, 7), mat(lava ? '#2b2026' : mine ? '#4a3a32' : '#9b9488'));
     m.position.set(p.x, (p.h + 2) / 2 - 2, p.z); m.castShadow = true; m.receiveShadow = true; field.add(m);
+  }
+  // palanca del estadio (dispara el peligro contra los demás)
+  let lever = null;
+  if (a.lever) {
+    const lg = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.25, 16), mat('#3a3f4a', { metalness: 0.5, roughness: 0.4 }));
+    base.position.y = 0.12; base.castShadow = true; lg.add(base);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.05, 6, 24), mat('#ffc83a'));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.26; lg.add(ring);
+    const arm = new THREE.Group(); arm.position.y = 0.25; lg.add(arm);
+    stick(arm, '#c9ced8', 0.05, 0.8, 0, 0.4, 0);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), mat('#ff5d4d', { emissive: '#ff5d4d', emissiveIntensity: 0.5 }));
+    knob.position.y = 0.82; arm.add(knob);
+    arm.rotation.z = 0.5;
+    let ly = 0;
+    if (a.dome) { const D = a.dome; ly = domeTop(a, 1) - D.H + D.H * Math.sqrt(Math.max(0, 1 - (a.lever[0] / D.a) ** 2 - (a.lever[1] / D.b) ** 2)); }
+    lg.position.set(a.lever[0], ly, a.lever[1]);
+    (whale || field).add(lg);
+    lever = { g: lg, arm, knob };
   }
 
   // agua, lava, pantano venenoso o abismo
@@ -424,8 +499,10 @@ export function buildArena(a) {
 
   return {
     env, field, liquid: liq,
+    lever,
     update(t, s, pt = 0) {
-      field.scale.set(s, 1, s);
+      if (whale) { field.scale.set(1, 1, 1); whale.position.y = domeTop(a, s) - domeTop(a, 1); }
+      else field.scale.set(s, 1, s);
       for (const f of anim) f(t);
       for (const m of movers) m.g.position.x = m.sh.x + swingOf(m.sh, pt)[0];
     },

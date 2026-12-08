@@ -61,6 +61,11 @@ const SFX = {
   ko: () => { tone(330, 0.25, 'sawtooth', 0.1, 0.6); tone(220, 0.4, 'sawtooth', 0.1, 0.5, 0.2); },
   ready: () => { tone(660, 0.08, 'square', 0.1); tone(990, 0.12, 'square', 0.1, 1, 0.08); },
   cry: () => { const f = 300 + Math.random() * 300; tone(f, 0.12, 'square', 0.1, 1.5); tone(f * 1.3, 0.16, 'square', 0.09, 0.8, 0.13); },
+  seed: () => { tone(900, 0.05, 'square', 0.08, 0.6); noise(0.06, 0.12, 2600, 1, 'bandpass'); },
+  reflect: () => { tone(500, 0.06, 'triangle', 0.18, 2); tone(1200, 0.1, 'triangle', 0.12, 1.3, 0.05); },
+  lever: () => { noise(0.1, 0.25, 900); tone(220, 0.15, 'square', 0.1, 0.6); tone(660, 0.2, 'square', 0.1, 1.5, 0.15); },
+  wave: () => { noise(1.4, 0.35, 500, 0.4); },
+  dunk: () => { tone(260, 0.2, 'sine', 0.2, 0.4); noise(0.2, 0.2, 700); },
   confetti: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.15, 'triangle', 0.1, 1, i * 0.07)),
 };
 
