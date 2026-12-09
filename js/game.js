@@ -100,6 +100,8 @@ function handPos(h) {
 }
 
 function sendHit(att, tgt, h) {
+  // los bots pegan más flojo según la dificultad (en fácil, un 30% menos de daño y un 15% menos de empuje)
+  if (att.bot && G.M) { const pw = DIFFICULTY[Math.max(0, Math.min(2, G.M.df | 0))].power || 1; if (pw !== 1) h = Object.assign({}, h, { d: (h.d || 0) * pw, k: h.k.map(v => v * (0.5 + pw * 0.5)) }); }
   const hit = { a: att.id, t: tgt.id, d: h.d || 0, k: h.k, s: h.s || 0, ty: typeOf(att), kind: h.kind };
   const mult = typeMult(hit.ty, typeOf(tgt));
   hitFx(hit, tgt, mult);
@@ -328,7 +330,13 @@ function throwItem(e, k, id) {
   const SPD = k === 'caja' ? 13 : 17;
   let vx = fx * SPD, vz = fz * SPD, vy = 2;
   if (best) {
-    const dx = best.x - hx, dz = best.z - hz, d = Math.hypot(dx, dz) || 1, t = d / SPD;
+    let dx = best.x - hx, dz = best.z - hz;
+    if (e.bot) {
+      // los bots fallan más en fácil
+      const df = G.M ? Math.max(0, Math.min(2, G.M.df | 0)) : 1, err = (Math.random() * 2 - 1) * DIFFICULTY[df].aim * 2;
+      const c = Math.cos(err), sn = Math.sin(err); [dx, dz] = [dx * c - dz * sn, dx * sn + dz * c];
+    }
+    const d = Math.hypot(dx, dz) || 1, t = d / SPD;
     vx = dx / d * SPD; vz = dz / d * SPD;
     vy = Math.max(-4, Math.min(6, (best.y + 0.7 - hy + 9 * t * t) / t));
   }
@@ -806,7 +814,7 @@ function edgeDist(x, z, dx, dz) {
   return 14;
 }
 
-function botInput(e, dt) {
+export function botInput(e, dt) {
   const inp = { mx: 0, mz: 0, jump: false, punch: false, grab: false, special: false };
   const df = G.M ? Math.max(0, Math.min(2, G.M.df | 0)) : 1, D = DIFFICULTY[df];
   if (!e.ai || e.ai.df !== df) e.ai = { t: 0, tgt: null, df, skill: D.skill[0] + Math.random() * (D.skill[1] - D.skill[0]), careless: false };
@@ -838,10 +846,17 @@ function botInput(e, dt) {
   if (!tgt || tgt.out || tgt.spec || ai.t <= 0) {
     ai.t = D.think[0] + Math.random() * (D.think[1] - D.think[0]);
     ai.careless = Math.random() > D.edgeCare;
+    ai.finish = Math.random() < D.finish;   // ¿remata a los mareados durante este rato?
     let best = null, bd = 1e9;
     for (const o of G.ents.values()) {
       if (o === e || o.out || o.spec) continue;
-      const d = Math.hypot(o.x - e.x, o.z - e.z) + (o.bot ? 1 : 0) + Math.random() * 4;
+      let d = Math.hypot(o.x - e.x, o.z - e.z) + Math.random() * 4;
+      if (!o.bot) {
+        // en fácil prefieren pelearse entre ellos y no se juntan todos contra ti
+        d += D.humanBias * 3;
+        const hunters = [...G.ents.values()].filter(b => b !== e && b.bot && !b.out && b.ai && b.ai.tgt === o.id).length;
+        if (hunters >= D.gang) d += 40;
+      }
       if (d < bd) { bd = d; best = o; }
     }
     tgt = best; ai.tgt = best && best.id;
@@ -882,21 +897,24 @@ function botInput(e, dt) {
       if (d < 1.2) inp.grab = true;
     } else if (tgt) {
       const d = go(tgt.x, tgt.z);
-      if (d > 5 && e.st > 50 && e.onGround) inp.sprint = true; // esprinta para alcanzarla
+      if (D.sprint && d > 5 && e.st > 50 && e.onGround) inp.sprint = true; // esprinta para alcanzarla
       if (tgt.dizzy > 0 || tgt.caught > 0) {
-        if (d < 1.3 && !findHolder(tgt)) inp.grab = true;
+        if (ai.finish) { if (d < 1.3 && !findHolder(tgt)) inp.grab = true; }
+        else { mx *= 0.3; mz *= 0.3; if (d < 1.5 && Math.random() < dt * D.punch * ai.skill * 0.5) inp.punch = true; }
       } else {
         if (d < 1.0) { mx *= 0.2; mz *= 0.2; }
-        if (d < 1.5 && Math.random() < dt * D.punch * ai.skill) inp.punch = true;
+        // un golpe en el aire es una patada voladora: solo si este salto toca patada
+        if (d < 1.5 && (e.onGround || ai.kick) && Math.random() < dt * D.punch * ai.skill) inp.punch = true;
         if (e.charge >= 100 && e.spCd <= 0 && Math.random() < dt * D.special * 2 * ai.skill) {
           const ty = typeOf(e);
           if ((ty === 'agua' && d < 4.5) || (ty === 'planta' && d > 2.5 && d < 7) || (ty === 'electrico' && d < 2.6) ||
               (ty === 'fuego' && d > 1.5 && d < 6) || (ty === 'roca' && d < 3) || (ty === 'fantasma' && e.st < 60)) inp.special = true;
         }
         if (tgt.y > e.y + 1 && e.wallT > 0) inp.grab = true; // trepar a por ella
-        else if (tgt.y > e.y + 0.6 || Math.random() < dt * 0.25) inp.jump = true;
-        if (d > 3 && Math.random() < dt * 0.4) inp.jump = true; // patada voladora de vez en cuando
-        if (!e.onGround && d < 2 && e.vy < 0) inp.punch = true;
+        else if (tgt.y > e.y + 0.6 || Math.random() < dt * 0.25 * (0.4 + D.kick)) inp.jump = true;
+        // patada voladora de vez en cuando (mucho menos en fácil)
+        if (d > 3 && Math.random() < dt * 0.4 * D.kick) inp.jump = true;
+        if (!e.onGround && ai.kick && d < 2 && e.vy < 0) inp.punch = true;
       }
     }
   }
@@ -914,6 +932,11 @@ function botInput(e, dt) {
       if (best) { mx = best[0]; mz = best[1]; } else { mx = -e.x; mz = -e.z; const n = Math.hypot(mx, mz) || 1; mx /= n; mz /= n; }
     }
   }
+  // patadas voladoras: se decide al despegar si este salto lleva patada (en fácil casi nunca);
+  // sin patada, no se golpea en el aire (un golpe en el aire siempre es patada)
+  if (e.onGround) ai.kick = inp.jump ? Math.random() < D.kick : undefined;
+  else if (ai.kick === undefined) ai.kick = Math.random() < D.kick;
+  if (inp.punch && !e.swim && (inp.jump || !e.onGround) && !ai.kick) inp.punch = false;
   // un poco de torpeza
   inp.mx = mx * D.move; inp.mz = mz * D.move;
   if (inp.punch && e.prev.punch) inp.punch = false;

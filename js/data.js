@@ -300,8 +300,11 @@ export function fogRadius(t) {
 }
 
 // Niveles de dificultad de los bots
+//  kick: probabilidad de patada voladora al saltar cerca · finish: probabilidad de agarrar y tirar a un mareado
+//  gang: cuántos bots pueden ir a la vez a por el mismo jugador humano · humanBias: >0 prefieren pelear entre bots
+//  aim: error de puntería al lanzar (radianes) · sprint: si esprintan para alcanzarte · power: fuerza de sus golpes
 export const DIFFICULTY = [
-  { name: 'Fácil',   skill: [0.25, 0.45], punch: 1.2, special: 0.25, move: 0.75, mash: 0.08, edgeCare: 0.55, think: [1.8, 3.0] },
-  { name: 'Normal',  skill: [0.5, 0.85],  punch: 2.4, special: 0.6,  move: 0.92, mash: 0.25, edgeCare: 0.95, think: [1.2, 2.6] },
-  { name: 'Difícil', skill: [0.85, 1],    punch: 3.8, special: 1.1,  move: 1,    mash: 0.5,  edgeCare: 1,    think: [0.5, 1.1] },
+  { name: 'Fácil',   skill: [0.25, 0.45], punch: 1.0, special: 0.2,  move: 0.72, mash: 0.06, edgeCare: 0.55, think: [1.8, 3.0], kick: 0.12, finish: 0.3, gang: 1, humanBias: 3, aim: 0.35, sprint: false, power: 0.7 },
+  { name: 'Normal',  skill: [0.5, 0.85],  punch: 2.2, special: 0.6,  move: 0.9,  mash: 0.2,  edgeCare: 0.9,  think: [1.2, 2.6], kick: 0.45, finish: 0.7, gang: 2, humanBias: 0, aim: 0.15, sprint: true, power: 0.9 },
+  { name: 'Difícil', skill: [0.85, 1],    punch: 3.8, special: 1.1,  move: 1,    mash: 0.5,  edgeCare: 1,    think: [0.5, 1.1], kick: 0.9,  finish: 1,   gang: 3, humanBias: -1, aim: 0.03, sprint: true, power: 1 },
 ];
