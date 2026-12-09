@@ -21,7 +21,8 @@ if (!window.THREE) {
 // ---------- three.js ----------
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+// en el móvil, menos resolución y sombras más pequeñas: va más fluido y no se queda sin memoria
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, isTouch ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
@@ -31,21 +32,64 @@ const hemi = new THREE.HemisphereLight('#ffffff', '#4f6b52', 0.75);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff3df', 1.05);
 sun.position.set(10, 26, 12); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 70 });
 scene.add(sun, sun.target);
 const post = makePost(renderer);
+// En pantallas en vertical (móvil) se abre un poco el ángulo de la cámara para que quepa el estadio.
+const baseFov = () => (look.pixel ? 30 : 45) + (innerWidth < innerHeight ? 12 : 0);
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   post.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth / innerHeight; camera.fov = baseFov(); camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
+// si el móvil se queda sin memoria gráfica, avisamos en vez de dejar la pantalla vacía
+canvas.addEventListener('webglcontextlost', ev => { ev.preventDefault(); $('glLost').classList.remove('hidden'); });
+canvas.addEventListener('webglcontextrestored', () => location.reload());
+
+// ---------- pantalla completa (móvil) ----------
+const docEl = document.documentElement;
+const canFull = !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function enterFull() {
+  try {
+    if (docEl.requestFullscreen) await docEl.requestFullscreen({ navigationUI: 'hide' });
+    else docEl.webkitRequestFullscreen();
+  } catch (e) { return false; }
+  try { await screen.orientation.lock('landscape'); } catch (e) { /* no todos los móviles dejan girarla */ }
+  return true;
+}
+function exitFull() {
+  try { if (document.exitFullscreen) document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); } catch (e) { /* */ }
+}
+// al empezar a jugar en un móvil, pantalla completa y en horizontal (necesita el toque del jugador)
+function autoFull() { if (isTouch && canFull && !isFull() && !standalone) enterFull(); }
+$('btnFull').onclick = async () => {
+  unlockAudio();
+  if (isFull()) { exitFull(); return; }
+  if (!canFull || !(await enterFull())) {
+    toast(isIOS ? 'En iPhone: toca Compartir → «Añadir a pantalla de inicio» y abre Pokelucha desde ahí para jugar a pantalla completa.'
+      : 'Este navegador no deja poner pantalla completa aquí. Abre el juego directamente en el navegador del móvil.');
+  }
+};
+function syncFullBtn() {
+  const b = $('btnFull');
+  b.classList.toggle('hidden', standalone || (!isTouch && !canFull));
+  b.textContent = isFull() ? '✕' : '⛶';
+  b.setAttribute('aria-label', isFull() ? 'Salir de pantalla completa' : 'Pantalla completa');
+}
+document.addEventListener('fullscreenchange', syncFullBtn); document.addEventListener('webkitfullscreenchange', syncFullBtn);
+syncFullBtn();
+let rotClosed = false, rotShownAt = 0;
+$('btnRotX').onclick = () => { rotClosed = true; $('rotHint').classList.remove('on'); };
 
 // Demos de estilo: en la demo 2.5D el botón (o la tecla P) cambia entre 2.5D y 3D;
 // en la de peluches, entre peluche y el estilo original. En el juego normal no hay botón.
 function applyLook() {
-  camera.fov = look.pixel ? 30 : 45; camera.updateProjectionMatrix();
+  camera.fov = baseFov(); camera.updateProjectionMatrix();
   sun.shadow.bias = look.pixel ? -0.0006 : 0; sun.shadow.normalBias = look.pixel ? 0.04 : 0;
   const b = $('btnLook');
   if (b) { b.textContent = look.pixel ? 'Estilo: 2.5D' : 'Estilo: 3D'; b.setAttribute('aria-pressed', look.pixel); }
@@ -263,11 +307,11 @@ async function joinRoom(code, asHost, tries) {
   toast(asHost ? 'Sala ' + code + ' creada. Comparte el código.' : 'Entrando en la sala ' + code + '…');
 }
 
-$('btnLocal').onclick = startLocal;
-$('btnCreate').onclick = () => joinRoom(randomCode(), true);
-$('btnJoin').onclick = () => joinRoom($('code').value, false);
+$('btnLocal').onclick = () => { autoFull(); startLocal(); };
+$('btnCreate').onclick = () => { autoFull(); joinRoom(randomCode(), true); };
+$('btnJoin').onclick = () => { autoFull(); joinRoom($('code').value, false); };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom($('code').value, false); });
-$('rooms').addEventListener('click', e => { const b = e.target.closest('[data-room]'); if (b) joinRoom(b.dataset.room, false); });
+$('rooms').addEventListener('click', e => { const b = e.target.closest('[data-room]'); if (b) { autoFull(); joinRoom(b.dataset.room, false); } });
 $('btnLeave').onclick = goMenu;
 $('btnQuit').onclick = goMenu;
 $('btnPause').onclick = () => setPause(!paused);
@@ -303,6 +347,10 @@ $('boSel').addEventListener('click', e => {
   if (!b || !G.isHost || !G.M || G.M.ph !== 'lobby') return;
   G.M.bo = +b.dataset.bo; G.prefs.bo = G.M.bo; savePrefs(); renderLobby(true);
 });
+// La sala se puede plegar para ver el estadio (en el móvil empieza plegada)
+let lobbyMin = isTouch;
+$('btnLobbyMin').onclick = () => { lobbyMin = !lobbyMin; renderLobby(true); };
+$('btnQuick').onclick = () => { if (G.isHost) $('btnStart').click(); else $('btnReady').click(); };
 $('btnReady').onclick = () => { G.ready = !G.ready; if (G.ready) sfx('ready'); renderLobby(true); };
 $('btnSpec').onclick = () => nextSpec();
 $('repSel').addEventListener('click', e => {
@@ -1119,6 +1167,9 @@ function updateCamera(dt) {
   let spread = 0;
   for (const e of focus) spread = Math.max(spread, Math.hypot(e.x - cx, (e.z - cz) * 1.3));
   let dist = follow ? Math.max(13, Math.min(28, 11 + spread * 1.6)) : Math.max(17, Math.min(38, 13 + spread * 1.5));
+  // en vertical cabe menos a lo ancho: alejamos un poco la cámara
+  const asp = innerWidth / innerHeight;
+  if (asp < 1 && mode !== 'menu') dist *= Math.min(1.45, 1 / Math.pow(asp, 0.45));
   if (mode === 'menu') {
     dist = 12;
     if (innerWidth > 760) cx -= 3.2; else cz += 2.2;
@@ -1165,6 +1216,10 @@ function updateHUD(dt) {
   const rt = M && M.ph === 'lobby' && M.rt > 0 ? Math.ceil(M.rt) : 0;
   if (rt && rt !== lastRt) sfx('beep');
   lastRt = rt;
+  // aviso de girar el móvil (solo en vertical, durante la partida)
+  const rot = isTouch && !rotClosed && mode !== 'menu' && innerWidth < innerHeight;
+  if (rot && !rotShownAt) { rotShownAt = performance.now(); setTimeout(() => { rotClosed = true; }, 9000); } // se quita solo
+  $('rotHint').classList.toggle('on', rot);
   // espectador
   const spec = spectating() && koT <= 0 && !podium.on;
   $('specChip').classList.toggle('hidden', !spec);
@@ -1218,6 +1273,11 @@ function renderLobby(force) {
   if (!force && sig === lobbySig) return;
   lobbySig = sig;
   $('lobbyTitle').textContent = mode === 'online' ? 'Código de sala' : 'Partida local';
+  $('lobby').classList.toggle('min', lobbyMin);
+  $('btnLobbyMin').textContent = lobbyMin ? 'Ajustes' : 'Ocultar';
+  $('btnLobbyMin').setAttribute('aria-expanded', !lobbyMin);
+  const quick = G.isHost && M ? 'Empezar' : online && M ? (G.ready ? 'Listo ✓' : '¡Listo!') : '';
+  $('btnQuick').textContent = quick; $('btnQuick').classList.toggle('hidden', !quick);
   $('lobbyCode').textContent = mode === 'online' ? net.code : '';
   $('lobbyCode').classList.toggle('hidden', mode !== 'online');
   $('lobbyNote').textContent = mode === 'online'

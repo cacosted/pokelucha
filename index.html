@@ -2,7 +2,14 @@
 <html lang="es" data-estilo="3d">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#13b3c6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pokelucha">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
 <title>Pokelucha</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -191,27 +198,70 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 #lobby .opt{font-size:14px}
 /* táctil */
 #touch{position:fixed;inset:0;pointer-events:none}
-#stick{position:absolute;left:24px;bottom:24px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.3);border:3px solid rgba(23,33,58,.6);pointer-events:auto;touch-action:none}
-#knob{position:absolute;left:43px;top:43px;width:48px;height:48px;border-radius:50%;background:#fff;border:3px solid var(--ink)}
-.tb{position:absolute;width:66px;height:66px;border-radius:50%;border:3px solid var(--ink);font:800 13px 'Baloo 2',sans-serif;color:var(--ink);pointer-events:auto;touch-action:none;box-shadow:0 4px 0 var(--ink)}
-#tPunch{right:22px;bottom:96px;background:var(--coral);color:#fff}
-#tJump{right:98px;bottom:26px;background:var(--lake);color:#fff}
-#tGrab{right:22px;bottom:20px;background:var(--gold)}
-#tSpecial{right:102px;bottom:108px;background:#fff}
-#tEmote{right:176px;bottom:30px;width:52px;height:52px;font-size:11px;background:#fff}
-#tSprint{left:172px;bottom:34px;width:58px;height:58px;font-size:11px;background:#fff}
+/* táctil: palanca a la izquierda (con Correr y Burla encima) y botones a la derecha; respetan el notch */
+#touch{--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px)}
+#stick{position:absolute;left:calc(18px + var(--sl));bottom:calc(18px + var(--sb));width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.3);border:3px solid rgba(23,33,58,.6);pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:38px;top:38px;width:48px;height:48px;border-radius:50%;background:#fff;border:3px solid var(--ink)}
+.tb{position:absolute;width:64px;height:64px;border-radius:50%;border:3px solid var(--ink);font:800 13px 'Baloo 2',sans-serif;color:var(--ink);pointer-events:auto;touch-action:none;box-shadow:0 4px 0 var(--ink);-webkit-user-select:none;user-select:none}
+#tGrab{right:calc(16px + var(--sr));bottom:calc(16px + var(--sb));background:var(--gold)}
+#tJump{right:calc(88px + var(--sr));bottom:calc(20px + var(--sb));background:var(--lake);color:#fff}
+#tPunch{right:calc(16px + var(--sr));bottom:calc(90px + var(--sb));background:var(--coral);color:#fff}
+#tSpecial{right:calc(90px + var(--sr));bottom:calc(96px + var(--sb));background:#fff}
+#tSprint{left:calc(20px + var(--sl));bottom:calc(160px + var(--sb));width:56px;height:56px;font-size:11px;background:#fff}
+#tEmote{left:calc(86px + var(--sl));bottom:calc(166px + var(--sb));width:48px;height:48px;font-size:11px;background:#fff}
+/* pantalla completa, aviso de girar el móvil y gráficos perdidos */
+.iconBtn{right:calc(12px + env(safe-area-inset-right,0px))}
+.iconBtn.fullBtn{right:calc(64px + env(safe-area-inset-right,0px));font-size:20px}
+#roster{left:calc(12px + env(safe-area-inset-left,0px))}
+#rotHint{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;align-items:center;gap:8px;background:var(--ink);color:#fff;font-weight:800;font-size:13px;padding:6px 6px 6px 14px;border-radius:999px;white-space:nowrap;z-index:5}
+#rotHint button{font:800 13px 'Baloo 2',sans-serif;border:0;border-radius:999px;background:#fff;color:var(--ink);min-width:30px;min-height:30px;cursor:pointer}
+#glLost{display:grid;place-items:center;text-align:center;background:rgba(23,33,58,.85);color:#fff;font-weight:800;padding:24px;z-index:50}
+/* barra de la sala plegada: solo el título, el código y el botón principal */
+.lobbyBar{display:flex;align-items:center;gap:8px}
+.lobbyBar h3{flex:1}
+.lobbyBar .btn{min-height:36px;padding:0 10px;font-size:13px}
+#lobby.min{gap:6px}
+#lobby.min>*:not(.lobbyBar):not(#lobbyCode){display:none!important}
+#lobby.min #lobbyCode{font-size:26px;letter-spacing:4px}
 @media (max-width:760px){
   .menuCard{top:auto;bottom:10px;max-height:66vh;padding:12px}
   .menuCard .logo{font-size:34px}
   #hint{display:none}
-  #lobby{top:auto;bottom:10px;max-height:56vh;right:50%;margin-right:calc(min(330px,calc(100vw - 32px)) / -2)}
-  #top{left:auto;right:64px;transform:none;text-align:right}
+  #lobby{top:calc(60px + env(safe-area-inset-top,0px));left:16px;right:16px;width:auto;max-height:calc(100vh - 290px)}
+  #top{left:auto;right:calc(116px + env(safe-area-inset-right,0px));transform:none;text-align:right}
   #timer{font-size:26px}
   .rrow{font-size:12px;max-width:40vw}
-  #meters{bottom:auto;top:110px;left:auto;right:10px;transform:none;width:auto;flex-direction:column}
+  #meters{top:auto;bottom:calc(232px + env(safe-area-inset-bottom,0px));left:auto;right:10px;transform:none;width:auto;flex-direction:column}
   .meter{width:140px}
-  #feed{top:auto;bottom:190px}
+  #feed{top:180px;bottom:auto}
+  .lobbyBar h3{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #rotHint{top:auto;bottom:calc(330px + env(safe-area-inset-bottom,0px))}
 }
+@media (max-width:480px){#roundLbl{display:none}}
+/* móviles y pantallas bajas: carteles más pequeños y avisos arriba para no tapar los controles */
+@media (max-width:760px),(max-height:500px){
+  #banner{font-size:clamp(26px,8vmin,46px);-webkit-text-stroke:2px var(--ink);text-shadow:0 4px 0 var(--ink)}
+  #sub{font-size:13px;top:calc(32% + 30px)}
+  #card{bottom:auto;top:calc(58px + env(safe-area-inset-top,0px));padding:8px 12px;gap:2px 10px}
+  #card h4{font-size:18px}
+  #card .cnum{font-size:34px}
+  #card p{font-size:12.5px}
+  #specChip{bottom:auto;top:calc(58px + env(safe-area-inset-top,0px))}
+  .pop{font-size:16px}.pop.hit{font-size:20px}
+}
+@media (max-height:500px) and (min-width:761px){
+  /* móvil en horizontal */
+  #hint{display:none}
+  #top{transform:translateX(-50%) scale(.85);transform-origin:top center}
+  .rrow{font-size:12px}
+  #lobby{left:50%;right:auto;transform:translateX(-50%);top:calc(56px + env(safe-area-inset-top,0px));width:min(330px,calc(100vw - 360px));max-height:calc(100vh - 66px)}
+  #meters{bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+  .meter{width:150px}
+  #feed{top:auto;bottom:120px;right:190px}
+  #toast{bottom:auto;top:60px}
+  .lobbyBar h3{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media (orientation:portrait) and (pointer:coarse){#rotHint.on{display:flex}}
 @media (prefers-reduced-motion:reduce){#banner.show,.fitem{animation:none}}
 </style>
 </head>
@@ -265,7 +315,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
   <div id="card" aria-live="polite"><span class="tagc">Próximo estadio</span><h4 id="cardName"></h4><div class="cnum" id="cardNum"></div><p id="cardDesc"></p><p class="ctip" id="cardTip"></p></div>
   <div id="specChip" class="hidden"><span id="specName"></span><button id="btnSpec">Ver a otro</button></div>
   <div id="lobby" class="card hidden">
-    <h3 id="lobbyTitle">Sala</h3>
+    <div class="lobbyBar"><h3 id="lobbyTitle">Sala</h3><button id="btnQuick" class="btn coral">Empezar</button><button id="btnLobbyMin" class="btn" aria-expanded="true">Ocultar</button></div>
     <div id="lobbyCode"></div>
     <p id="lobbyNote"></p>
     <div id="lobbyList"></div>
@@ -288,6 +338,8 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
     <button id="btnLeave" class="btn sm" style="width:100%">Salir al menú</button>
   </div>
   <button id="btnPause" class="iconBtn" aria-label="Pausa">II</button>
+  <button id="btnFull" class="iconBtn fullBtn" aria-label="Pantalla completa" title="Pantalla completa">⛶</button>
+  <div id="rotHint"><span>Gira el móvil para verlo mejor</span><button id="btnRotX" aria-label="Cerrar aviso">×</button></div>
 </div>
 
 <div id="pause" class="screen modal hidden">
@@ -370,10 +422,11 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
   </div>
 </div>
 <div id="toast" role="status"></div>
+<div id="glLost" class="screen hidden"><div><p style="font-size:18px;margin:0 0 12px">El móvil se quedó sin memoria para los gráficos.</p><button class="btn coral" onclick="location.reload()">Recargar el juego</button></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <!-- Versión de los archivos: cámbiala en cada publicación para que nadie mezcle archivos viejos en caché -->
-<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261208b","./js/game.js":"./js/game.js?v=20261208b","./js/data.js":"./js/data.js?v=20261208b","./js/models.js":"./js/models.js?v=20261208b","./js/net.js":"./js/net.js?v=20261208b","./js/input.js":"./js/input.js?v=20261208b","./js/audio.js":"./js/audio.js?v=20261208b","./js/pixel.js":"./js/pixel.js?v=20261208b","./js/plush.js":"./js/plush.js?v=20261208b","./js/estilo.js":"./js/estilo.js?v=20261208b"}}</script>
-<script type="module" src="js/main.js?v=20261208b"></script>
+<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261208c","./js/game.js":"./js/game.js?v=20261208c","./js/data.js":"./js/data.js?v=20261208c","./js/models.js":"./js/models.js?v=20261208c","./js/net.js":"./js/net.js?v=20261208c","./js/input.js":"./js/input.js?v=20261208c","./js/audio.js":"./js/audio.js?v=20261208c","./js/pixel.js":"./js/pixel.js?v=20261208c","./js/plush.js":"./js/plush.js?v=20261208c","./js/estilo.js":"./js/estilo.js?v=20261208c"}}</script>
+<script type="module" src="js/main.js?v=20261208c"></script>
 </body>
 </html>
