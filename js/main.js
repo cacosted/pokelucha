@@ -6,6 +6,7 @@ import { initInput, readControl, endFrame, touch, connectedPads, anyPadButton, C
 import { connectRoom, randomCode, roomNameFor } from './net.js';
 import { sfx, unlockAudio, audio } from './audio.js';
 import { look, setLook, spriteFrame, makePost } from './pixel.js';
+import * as V from './vfx.js';
 import { plush, setPlush, plushFrame } from './plush.js';
 import { STYLE } from './estilo.js';
 
@@ -36,6 +37,7 @@ sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 70 });
 scene.add(sun, sun.target);
 const post = makePost(renderer);
+V.init(scene, camera, renderer);
 // En pantallas en vertical (móvil) se abre un poco el ángulo de la cámara para que quepa el estadio.
 const baseFov = () => (look.pixel ? 30 : 45) + (innerWidth < innerHeight ? 12 : 0);
 function resize() {
@@ -446,30 +448,13 @@ addEventListener('keydown', e => {
   if (mode !== 'menu') setPause(!paused);
 });
 // ---------- efectos ----------
-const parts = [];
-const pMat = new Map();
-const PGEO = new THREE.SphereGeometry(1, 8, 6), PBOX = new THREE.BoxGeometry(1.5, 1.5, 1.5);
-function burst(x, y, z, color, n = 8, spd = 4, up = 3, size = 0.12, life = 0.6, grav = 12) {
-  if (!pMat.has(color)) pMat.set(color, new THREE.MeshBasicMaterial({ color }));
-  for (let i = 0; i < n; i++) {
-    if (parts.length > 220) { const old = parts.shift(); scene.remove(old.m); }
-    const m = new THREE.Mesh(look.pixel ? PBOX : PGEO, pMat.get(color));
-    const a = Math.random() * Math.PI * 2, s = spd * (0.4 + Math.random() * 0.6);
-    m.position.set(x, y, z);
-    scene.add(m);
-    parts.push({ m, vx: Math.cos(a) * s, vy: up * (0.5 + Math.random()), vz: Math.sin(a) * s, life, max: life, size, grav });
-  }
-}
+// partículas: ahora las dibuja vfx.js (con brillo y sin una malla por partícula)
+const burst = V.burst;
 const rings = [];
 function ring(x, y, z, r, color) {
   const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 }));
   m.rotation.x = Math.PI / 2; m.position.set(x, y, z); scene.add(m);
   rings.push({ m, r, life: 0.45, max: 0.45 });
-}
-const vines = [];
-function vine(fromId, toId) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 6), new THREE.MeshStandardMaterial({ color: '#3fbf5a' }));
-  scene.add(m); vines.push({ m, a: fromId, b: toId, life: 0.35 });
 }
 const popEls = [];
 function popup(x, y, z, text, cls) {
@@ -521,25 +506,23 @@ function starFlash(x, y, z, size, kind) {
   const sp = new THREE.Sprite(mat); sp.position.set(x, y, z); sp.renderOrder = 999;
   scene.add(sp); starFx.push({ sp, life: 0.17, max: 0.17, size });
 }
-function directionalBurst(x, y, z, dx, dz, color, n, spd) {
-  if (!pMat.has(color)) pMat.set(color, new THREE.MeshBasicMaterial({ color }));
-  for (let i = 0; i < n; i++) {
-    if (parts.length > 260) { const old = parts.shift(); scene.remove(old.m); }
-    const m = new THREE.Mesh(look.pixel ? PBOX : PGEO, pMat.get(color));
-    m.position.set(x, y, z); scene.add(m);
-    const v = spd * (0.5 + Math.random() * 0.7);
-    parts.push({ m, vx: dx * v + (Math.random() - 0.5) * spd * 0.9, vy: 1 + Math.random() * 4, vz: dz * v + (Math.random() - 0.5) * spd * 0.9, life: 0.35, max: 0.35, size: 0.08 + Math.random() * 0.07, grav: 10 });
-  }
-}
 function impact(f) {
   const c = HIT_COLORS[f.kind] || '#ffffff';
   const heavy = HEAVY.has(f.kind) || f.d >= 15;
   const n = Math.hypot(f.kx || 0, f.kz || 0) || 1, dx = (f.kx || 0) / n, dz = (f.kz || 0) / n;
-  directionalBurst(f.x, f.y, f.z, dx, dz, c, heavy ? 16 : 10, heavy ? 9 : 6);
-  burst(f.x, f.y, f.z, '#ffffff', heavy ? 8 : 5, 3, 2, 0.08, 0.3);
+  V.hit(f.x, f.y, f.z, dx, dz, c, heavy);
   starFlash(f.x - dx * 0.3, f.y + 0.1, f.z - dz * 0.3, heavy ? 1.9 : 1.25, f.kind);
   if (heavy) ring(f.x, f.y - 0.5, f.z, 2.4, '#ffffff');
-  if (f.kind === 'agua') burst(f.x, f.y, f.z, '#bfe8ff', 6, 3, 4, 0.14, 0.6);
+  // efectos propios de cada especial al alcanzar a alguien
+  if (f.kind === 'agua') V.splash(f.x, f.y, f.z, 0.8);
+  else if (f.kind === 'fuego') V.fireBurst(f.x, f.y, f.z, 0.8);
+  else if (f.kind === 'electrico') V.skyBolt(f.x, f.y - 0.2, f.z);
+  else if (f.kind === 'roca') V.burst(f.x, f.y - 0.6, f.z, '#a88457', 6, 4, 5, 0.12, 0.6);
+  else if (f.kind === 'planta') {
+    const at = id => () => { const e = G.ents.get(id); return e && !e.out ? [e.x, e.y + 0.9, e.z] : null; };
+    V.vine(at(f.a), at(f.id));
+    V.leafSwirl(f.x, f.y - 0.8, f.z);
+  }
   const P = meshes.get(f.id);
   if (P) { P.flash = 0.16; P.sq = heavy ? 1 : 0.7; P.sqT = 0; }
   const tgt = G.ents.get(f.id), att = G.ents.get(f.a);
@@ -583,8 +566,6 @@ function processFx() {
   for (const f of G.fx) {
     if (f.k === 'hit') impact(f); else if (f.k === 'popup') popup(f.x, f.y, f.z, f.text, f.cls);
     else if (f.k === 'ring') ring(f.x, f.y, f.z, f.r, f.color);
-    else if (f.k === 'vine') vine(f.from, f.to);
-    else if (f.k === 'trail') burst(f.x, f.y, f.z, f.color, 2, 1, 1, 0.14, 0.35, 0);
     else if (f.k === 'poof') {
       if (f.it === 'caja') { burst(f.x, f.y, f.z, '#b9824a', 16, 5, 4, 0.16, 0.7); burst(f.x, f.y, f.z, '#7a5230', 8, 4, 3, 0.12, 0.6); sfx('crack'); }
       else if (f.it === 'hueso') burst(f.x, f.y, f.z, '#f3ead8', 10, 3, 2, 0.1, 0.5);
@@ -604,9 +585,17 @@ function processFx() {
       const e = G.ents.get(f.id);
       if (!e) continue;
       const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw);
-      if (f.ty === 'agua') for (let i = 1; i < 6; i++) burst(e.x + fx * i, e.y + 0.8, e.z + fz * i, '#5cc0ff', 3, 1.2, 1.5, 0.16, 0.45, 4);
-      else if (f.ty === 'fantasma') burst(e.x, e.y + 1, e.z, '#b9a3ff', 14, 2.5, 2, 0.16, 0.7, -2);
-      else if (f.ty === 'fuego') burst(e.x, e.y + 0.7, e.z, '#ff8a2a', 12, 3, 2, 0.14, 0.5);
+      if (f.ty === 'agua') V.waterJet(e.x + fx * 0.5, e.y + 0.8, e.z + fz * 0.5, fx, fz);
+      else if (f.ty === 'fantasma') V.ghostPoof(e.x, e.y, e.z);
+      else if (f.ty === 'fuego') { V.fireBurst(e.x, e.y + 0.7, e.z, 0.6); V.afterimage(meshes.get(e.id) && meshes.get(e.id).root, '#ff8a2a', 0.6, 0.3, true); }
+      else if (f.ty === 'planta') V.leafSwirl(e.x, e.y + 0.2, e.z, 12, 0.9);
+      else if (f.ty === 'roca') V.rockRise(e.x, e.y, e.z);
+      else if (f.ty === 'electrico') {
+        const tg = [];
+        for (const o of G.ents.values()) if (o !== e && !o.out && !o.spec && Math.hypot(o.x - e.x, o.z - e.z) < 3 && Math.abs(o.y - e.y) < 2) tg.push([o.x, o.y, o.z]);
+        V.zap(e.x, e.y, e.z, tg);
+        ring(e.x, e.y + 0.6, e.z, 3, '#ffe14a');
+      }
     }
   }
   G.fx.length = 0;
@@ -634,6 +623,7 @@ function transitions() {
       else if (hz === 'vacio') sfx('fall');
       else {
         burst(e.x, -1.1, e.z, hz === 'lava' ? '#ff7a2a' : hz === 'veneno' ? '#b46ae0' : '#bfe8ff', 18, 4, 7, 0.18, 0.8);
+        if (hz === 'lava') V.fireBurst(e.x, -0.8, e.z, 1); else if (hz !== 'veneno') V.splash(e.x, -0.9, e.z, 1);
         sfx(hz === 'lava' ? 'lava' : 'splash');
       }
       if (mode !== 'menu') shake = Math.max(shake, e.local && !e.bot ? 0.8 : 0.45);
@@ -743,6 +733,29 @@ function project(x, y, z) {
   return [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
 }
 
+// efectos que duran mientras el especial está activo, estelas al esprintar y el golpe del Terremoto
+function specialFx(P, e, ty, tc, sp, dt) {
+  P.aiT = (P.aiT || 0) - dt;
+  const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), rate = Math.min(1, dt * 60);
+  if (e.spT > 0 && ty === 'fuego') {
+    V.fireTrail(e.x, e.y, e.z, fx, fz, rate);
+    if (P.aiT <= 0) { P.aiT = 0.045; V.afterimage(P.root, '#ff7a2a', 0.5, 0.22, true); }
+  } else if (e.phase > 0) {
+    if (Math.random() < rate * 0.8) V.wisp(e.x, e.y, e.z);
+    if (P.aiT <= 0) { P.aiT = 0.08; V.afterimage(P.root, '#9b7bff', 0.35, 0.35, true); }
+  } else if (e.sprinting && e.onGround && sp > 5) {
+    if (P.aiT <= 0) { P.aiT = isTouch ? 0.14 : 0.09; V.afterimage(P.root, tc, 0.28, 0.22); }
+  }
+  // Terremoto: estela de rocas al caer y golpe contra el suelo (también para criaturas remotas)
+  if (e.slam && !e.onGround && e.vy < 0 && Math.random() < rate) V.P({ x: e.x + (Math.random() - 0.5) * 0.6, y: e.y + 0.3, z: e.z + (Math.random() - 0.5) * 0.6, vy: 2, g: 4, life: 0.4, s0: 0.3, s1: 0.2, c0: '#b08a5c', c1: '#6a4e30', sh: V.SH.rock, spin: 6 });
+  if (P.slam && !e.slam && e.onGround && !e.out && !e.swim) {
+    V.quake(e.x, e.y, e.z, 3.4);
+    ring(e.x, e.y + 0.15, e.z, 3.4, '#c9a36b');
+    if (Math.hypot(e.x - camTarget.x, e.z - camTarget.z) < 14) shake = Math.max(shake, e.local && !e.bot ? 0.5 : 0.3);
+  }
+  P.slam = !!e.slam;
+}
+
 function syncEnts(dt, t) {
   for (const e of G.ents.values()) {
     let P = meshes.get(e.id);
@@ -843,12 +856,12 @@ function syncEnts(dt, t) {
       P.weap.rotation.set(e.punchAnim > 0 ? -1.4 : -0.3, 0, -0.4);
     }
     // chispas alrededor cuando el especial está cargado
+    const ty = CREATURES[e.cr].type, tc = TYPES[ty].color;
     if ((e.charge || 0) >= 100 && Math.random() < 0.35) {
       const a = Math.random() * Math.PI * 2;
-      burst(e.x + Math.cos(a) * 0.7, e.y + 0.3 + Math.random() * 1.2, e.z + Math.sin(a) * 0.7, TYPES[CREATURES[e.cr].type].color, 1, 0.3, 1.5, 0.09, 0.6, -1);
+      V.sparkle(e.x + Math.cos(a) * 0.7, e.y + 0.3 + Math.random() * 1.2, e.z + Math.sin(a) * 0.7, tc, 0.45);
     }
-    // estela de embestida remota
-    if (!e.local && e.spT > 0 && Math.random() < 0.6) burst(e.x, e.y + 0.6, e.z, '#ff8a2a', 2, 1, 1, 0.14, 0.35, 0);
+    specialFx(P, e, ty, tc, sp, dt);
     if (P.px) spriteFrame(P, e);
   }
   for (const [id, P] of meshes) if (!G.ents.has(id)) { scene.remove(P.root); meshes.delete(id); }
@@ -885,7 +898,8 @@ function syncEnts(dt, t) {
     let m = orbMeshes.get(k);
     if (m && m.userData.k !== v[4]) { scene.remove(m); m = null; }
     if (!m) { m = buildItem(v[4]); m.userData.k = v[4]; scene.add(m); orbMeshes.set(k, m); if (v[3] && v[4] !== 'orb') { m.userData.glow = true; } }
-    if (v[3] && v[4] !== 'caja' && Math.random() < dt * 2) burst(v[0], v[1], v[2], '#fff3b0', 1, 0.6, 1.2, 0.06, 0.5, -1);
+    if (v[3] && v[4] !== 'caja' && Math.random() < dt * 2) V.sparkle(v[0], v[1], v[2], '#fff3b0', 0.35);
+    if (!v[3] && v[4] !== 'semilla' && Math.random() < dt * 40) V.sparkle(v[0], v[1], v[2], v[4] === 'orb' ? '#7ff3e8' : '#fff3b0', 0.5);
     if (!v[3] && m.position.lengthSq() && Math.hypot(v[0] - m.position.x, v[2] - m.position.z) < 3) {
       m.position.x += (v[0] - m.position.x) * Math.min(1, dt * 20);
       m.position.y += (v[1] - m.position.y) * Math.min(1, dt * 20);
@@ -898,28 +912,12 @@ function syncEnts(dt, t) {
 }
 
 function stepEffects(dt) {
-  for (const p of parts) {
-    p.life -= dt; p.vy -= p.grav * dt;
-    p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
-    p.m.scale.setScalar(p.size * Math.max(0.05, p.life / p.max));
-  }
-  for (let i = parts.length - 1; i >= 0; i--) if (parts[i].life <= 0) { scene.remove(parts[i].m); parts.splice(i, 1); }
+  V.update(dt);
   for (const r of rings) {
     r.life -= dt; const k = 1 - r.life / r.max;
     r.m.scale.setScalar(0.3 + r.r * k); r.m.material.opacity = 0.9 * (1 - k);
   }
   for (let i = rings.length - 1; i >= 0; i--) if (rings[i].life <= 0) { scene.remove(rings[i].m); rings[i].m.geometry.dispose(); rings[i].m.material.dispose(); rings.splice(i, 1); }
-  for (const v of vines) {
-    v.life -= dt;
-    const a = G.ents.get(v.a), b = G.ents.get(v.b);
-    if (!a || !b) { v.life = 0; continue; }
-    const ax = a.x, ay = a.y + 0.9, az = a.z, bx = b.x, by = b.y + 0.9, bz = b.z;
-    const len = Math.hypot(bx - ax, by - ay, bz - az);
-    v.m.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
-    v.m.scale.set(1, len, 1);
-    v.m.lookAt(bx, by, bz); v.m.rotateX(Math.PI / 2);
-  }
-  for (let i = vines.length - 1; i >= 0; i--) if (vines[i].life <= 0) { scene.remove(vines[i].m); vines[i].m.geometry.dispose(); vines.splice(i, 1); }
   for (const st of starFx) {
     st.life -= dt; const k = 1 - st.life / st.max;
     st.sp.scale.setScalar(st.size * (0.55 + k * 0.7)); st.sp.material.opacity = 1 - k * k;
@@ -936,11 +934,6 @@ function stepEffects(dt) {
 
 // ---------- peligros: avisos en el suelo y efectos ----------
 const hzMeshes = new Map();
-const hzMat = {
-  spout: new THREE.MeshBasicMaterial({ color: '#2fd0ff', transparent: true, opacity: 0.45, depthWrite: false }),
-  meteor: new THREE.MeshBasicMaterial({ color: '#ff3d1f', transparent: true, opacity: 0.5, depthWrite: false }),
-  gas: new THREE.MeshBasicMaterial({ color: '#b46ae0', transparent: true, opacity: 0.45, depthWrite: false }),
-};
 function buildCart() {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.8, 1.2), new THREE.MeshStandardMaterial({ color: '#6b5a52', roughness: 0.6, metalness: 0.4 }));
@@ -953,7 +946,7 @@ function buildCart() {
   }
   return g;
 }
-const DISC = new THREE.CircleGeometry(1, 40);
+const RUNE_GEO = new THREE.PlaneGeometry(2, 2);
 function syncHazards(dt, t) {
   const seen = new Set();
   for (const ev of hazardEvents()) {
@@ -973,11 +966,12 @@ function syncHazards(dt, t) {
         h.cart = buildCart(); h.cart.rotation.y = ev.dx > 0 ? 0 : Math.PI; h.g.add(h.cart);
         scene.add(h.g);
       } else if (ev.k !== 'wind') {
-        const disc = new THREE.Mesh(DISC, hzMat[ev.k]);
-        disc.rotation.x = -Math.PI / 2; disc.position.y = 0.04; disc.scale.setScalar(ev.r);
+        // círculo con símbolo que gira, y un anillo que se cierra hasta el impacto
+        const disc = new THREE.Mesh(RUNE_GEO, new THREE.MeshBasicMaterial({ map: V.runeTex(ev.k), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+        disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05; disc.scale.setScalar(ev.r * 1.08);
         h.g.add(disc); h.disc = disc;
-        const edge = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40), new THREE.MeshBasicMaterial({ color: ev.k === 'spout' ? '#ffffff' : ev.k === 'gas' ? '#e7c8ff' : '#ffd23a', transparent: true, opacity: 0.9, depthWrite: false }));
-        edge.rotation.x = -Math.PI / 2; edge.position.y = 0.05; edge.scale.setScalar(ev.r); h.g.add(edge);
+        const edge = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), new THREE.MeshBasicMaterial({ color: ev.k === 'spout' ? '#ffffff' : ev.k === 'gas' ? '#f1e0ff' : '#ffd23a', transparent: true, opacity: 0.9, depthWrite: false }));
+        edge.rotation.x = -Math.PI / 2; edge.position.y = 0.07; edge.scale.setScalar(ev.r); h.g.add(edge); h.edge = edge; h.w0 = Math.max(0.1, ev.w);
         if (ev.k === 'meteor') {
           const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7), new THREE.MeshStandardMaterial({ color: '#3a2420', emissive: '#ff4a10', emissiveIntensity: 0.7, roughness: 0.8 }));
           rock.castShadow = true; h.g.add(rock); h.rock = rock;
@@ -991,8 +985,17 @@ function syncHazards(dt, t) {
       }
       hzMeshes.set(ev.id, h);
     }
-    if (h.disc) h.disc.material.opacity = 0.3 + Math.abs(Math.sin(t * 8)) * 0.3;
-    if (h.rock) { h.rock.position.y = 0.6 + ev.w * 9; h.rock.rotation.x += dt * 4; h.rock.visible = ev.w > 0; }
+    if (h.disc) {
+      const left = Math.max(0, ev.w) / h.w0, urgent = left < 0.35;
+      h.disc.rotation.z += dt * (urgent ? 2.6 : 0.9);
+      h.disc.material.opacity = ev.w > 0 ? 0.7 + Math.abs(Math.sin(t * (urgent ? 16 : 7))) * 0.3 : Math.max(0, h.disc.material.opacity - dt * 3);
+      h.edge.scale.setScalar(ev.r * Math.max(0.05, left));
+      h.edge.visible = ev.w > 0;
+    }
+    if (h.rock) {
+      h.rock.position.y = 0.6 + ev.w * 9; h.rock.rotation.x += dt * 4; h.rock.visible = ev.w > 0;
+      if (ev.w > 0 && ev.w < 1.2) V.meteorTrail(ev.x, h.rock.position.y + 0.3, ev.z);
+    }
     if (h.wave) {
       h.wave.visible = ev.w <= 0;
       const k = 1 - Math.max(0, ev.a) / 2.6;
@@ -1014,13 +1017,17 @@ function syncHazards(dt, t) {
       else if (ev.k === 'wave') sfx('wave');
       else if (ev.k === 'gas') {
         for (let i = 0; i < 4; i++) burst(ev.x, 0.2 + i * 0.6, ev.z, i % 2 ? '#b46ae0' : '#9be05a', 10, 1.5, 8 + i * 2, 0.2, 0.9, 12);
+        for (let i = 0; i < 14; i++) V.P({ x: ev.x + (Math.random() - 0.5) * ev.r, y: 0.3, z: ev.z + (Math.random() - 0.5) * ev.r, vy: 1.5 + Math.random() * 2.5, drag: 1.2, life: 1.1, s0: 0.9, s1: 2.6, c0: i % 2 ? '#c88aff' : '#9be05a', c1: '#4a2f6a', a: 0.55, sh: V.SH.smoke });
+        V.glow(ev.x, 0.6, ev.z, '#b46ae0', ev.r * 2.2, 0.3, 0.6);
         sfx('splash');
       } else if (ev.k === 'spout') {
         for (let i = 0; i < 4; i++) burst(ev.x, 0.2 + i * 0.6, ev.z, i % 2 ? '#bfe8ff' : '#2fb6d8', 10, 1.5, 9 + i * 2, 0.2, 0.9, 14);
+        V.splash(ev.x, 0.3, ev.z, 1.2);
+        for (let i = 0; i < 10; i++) V.P({ add: true, x: ev.x + (Math.random() - 0.5) * 0.8, y: 0.3, z: ev.z + (Math.random() - 0.5) * 0.8, vy: 10 + Math.random() * 6, g: 14, life: 0.8, s0: 0.9, s1: 0.5, c0: '#e6f9ff', c1: '#2f9cff', a: 0.5, sh: V.SH.glow });
         sfx('splash');
       } else if (ev.k === 'meteor') {
-        burst(ev.x, 0.4, ev.z, '#ff7a2a', 16, 6, 5, 0.18, 0.7);
-        burst(ev.x, 0.4, ev.z, '#3a2420', 10, 4, 4, 0.2, 0.8);
+        V.fireBurst(ev.x, 0.5, ev.z, 1.3);
+        V.quake(ev.x, 0.05, ev.z, ev.r * 1.1);
         ring(ev.x, 0.2, ev.z, ev.r * 1.3, '#ff9a3a');
         sfx('roca');
       } else if (ev.k === 'wind') sfx('throw');
@@ -1033,11 +1040,7 @@ function syncHazards(dt, t) {
   for (const [id, h] of hzMeshes) if (!seen.has(id)) { scene.remove(h.g); hzMeshes.delete(id); }
 }
 function windStreak(x, y, z, dx, dz) {
-  if (!pMat.has('#ffffff')) pMat.set('#ffffff', new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-  const m = new THREE.Mesh(look.pixel ? PBOX : PGEO, pMat.get('#ffffff'));
-  m.position.set(x, y, z);
-  scene.add(m);
-  parts.push({ m, vx: dx * 22, vy: 0, vz: dz * 22, life: 1.2, max: 1.2, size: 0.09, grav: 0 });
+  V.P({ x, y, z, vx: dx * 22, vz: dz * 22, life: 1.2, s0: 0.5, s1: 0.2, c0: '#ffffff', a: 0.7, sh: V.SH.smoke, fo: 3 });
 }
 
 // ---------- palanca del estadio ----------

@@ -373,7 +373,6 @@ function doSpecial(e) {
       const dx = e.x - best.x, dz = e.z - best.z, d = Math.hypot(dx, dz) || 1;
       const pull = Math.min(9, 2 + d * 1.3);
       sendHit(e, best, { d: 10, k: [dx / d * pull, 5, dz / d * pull], kind: 'planta' });
-      emit('vine', { from: e.id, to: best.id });
     }
   } else if (type === 'electrico') {
     for (const o of targetsOf(e)) {
@@ -383,7 +382,6 @@ function doSpecial(e) {
         sendHit(e, o, { d: 15, s: 1.0, k: [dx / n * 3, 2.5, dz / n * 3], kind: 'electrico' });
       }
     }
-    emit('ring', { x: e.x, y: e.y + 0.6, z: e.z, r: 3, color: '#ffe14a' });
   } else if (type === 'fantasma') {
     e.phase = 1.4; e.ghostBuff = 2.0;
   } else if (type === 'roca') {
@@ -401,7 +399,6 @@ function slamImpact(e) {
       sendHit(e, o, { d: 18, k: [dx / n * 5, 6, dz / n * 5], kind: 'roca' });
     }
   }
-  emit('ring', { x: e.x, y: 0.15, z: e.z, r: 3.4, color: '#c9a36b' });
   sfx('roca');
 }
 
@@ -508,7 +505,6 @@ export function stepEnt(e, inp, dt) {
         sendHit(e, o, { d: 20, k: [fx * 7, 4, fz * 7], kind: 'fuego' });
       }
     }
-    if (Math.random() < 0.6) emit('trail', { x: e.x, y: e.y + 0.6, z: e.z, color: '#ff8a2a' });
   }
 
   // gravedad e integración
