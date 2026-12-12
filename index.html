@@ -13,31 +13,31 @@
 <title>Pokelucha</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Nunito:wght@500;600;700;800;900&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: gamberro y luminoso, un torneo de criaturas elementales en un estadio flotante
    IDEA: la ficha de entrenador: tarjetas troqueladas con insignias de tipo, como un álbum de cromos
    PICTURE: la arena 3D en vivo, a pantalla completa detrás de cada panel
-   COLOUR and TYPE: lago #13b3c6, coral #ff5d4d, oro #ffc83a, tinta #17213a sobre blanco; Dela Gothic One + Baloo 2
+   COLOUR and TYPE: estilo Cacosted (CacosDex): cian #01d5ea, ámbar #ffb001, azul #001da4, contorno #111516, cielo y hierba; Dela Gothic One para rótulos, Silkscreen para botones y títulos, Nunito para texto
    LAYOUT: lienzo a sangre; ficha a la izquierda (hoja inferior en móvil), HUD pegado a los bordes */
-:root{--ink:#17213a;--paper:#fff;--coral:#ff5d4d;--lake:#13b3c6;--gold:#ffc83a;--leaf:#2fbf5a;--mist:#eef6fb;color-scheme:light}
+:root{--ink:#111516;--paper:#fff;--coral:#ff5d4d;--lake:#01d5ea;--gold:#ffb001;--blue:#001da4;--leaf:#2fbf5a;--grass:#a0e86a;--grass-dark:#67ad6e;--mist:#e4f6ff;--px:'Silkscreen',ui-monospace,monospace;color-scheme:light}
 :root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff;color:var(--ink);font:16px/1.4 'Baloo 2',system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff;color:var(--ink);font:16px/1.4 'Nunito',system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;transition:filter .4s}
 #c.ko{filter:grayscale(1) brightness(.85)}
 /* tarjeta «Próximo estadio» */
 #card{position:absolute;left:50%;bottom:22px;transform:translateX(-50%) rotate(-1deg);width:min(560px,calc(100vw - 24px));display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:start;background:#fffaf0;border:3px solid var(--ink);border-radius:16px;padding:12px 16px;box-shadow:0 6px 0 var(--ink);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
 #card.show{opacity:1;transform:translateX(-50%) rotate(-1deg) translateY(0)}
-#card .tagc{grid-column:1/-1;justify-self:start;font:800 12px 'Baloo 2',sans-serif;background:var(--gold);border:2px solid var(--ink);border-radius:8px;padding:0 8px;transform:rotate(-2deg)}
+#card .tagc{grid-column:1/-1;justify-self:start;font:800 12px 'Nunito',sans-serif;background:var(--gold);border:2px solid var(--ink);border-radius:8px;padding:0 8px;transform:rotate(-2deg)}
 #card h4{grid-column:1/-1;margin:0;font:400 24px/1.1 'Dela Gothic One',sans-serif}
-#card .cnum{grid-row:span 2;font:400 46px/1 'Dela Gothic One',sans-serif;color:var(--coral);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;min-width:40px;text-align:center}
+#card .cnum{grid-row:span 2;font:400 46px/1 'Dela Gothic One',sans-serif;color:var(--coral);-webkit-text-stroke:.14em var(--ink);paint-order:stroke fill;text-shadow:.04em .06em 0 var(--ink);min-width:40px;text-align:center}
 #card p{margin:0;font-size:14px;font-weight:700}
 #card .ctip{font-weight:600;font-style:italic;opacity:.85}
 /* espectador */
 #specChip{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#fff;border:3px solid var(--ink);border-radius:14px;padding:6px 8px 6px 14px;box-shadow:0 4px 0 var(--ink);font-weight:800;white-space:nowrap;max-width:calc(100vw - 24px)}
 #specChip span{overflow:hidden;text-overflow:ellipsis}
-#specChip button{font:800 13px 'Baloo 2',sans-serif;border:2px solid var(--ink);border-radius:9px;background:var(--lake);color:#fff;min-height:36px;padding:0 10px;cursor:pointer}
+#specChip button{font:800 13px 'Nunito',sans-serif;border:2px solid var(--ink);border-radius:9px;background:var(--lake);color:#fff;min-height:36px;padding:0 10px;cursor:pointer}
 .ready{font-style:normal;font-size:11px;border:2px solid var(--ink);border-radius:6px;padding:0 5px;background:#fff}
 .ready.on{background:var(--leaf);color:#fff}
 #btnReady.on{background:var(--leaf);color:#fff}
@@ -55,10 +55,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff;color:var(--in
 #resTable td:first-child,#resTable th:first-child{text-align:left}
 #resTable i{font-style:normal;font-size:11px;opacity:.7}
 .lvtag b{font-size:11.5px}
-.pop.cry{color:#fff;font-size:19px;background:var(--ink);-webkit-text-stroke:0;border-radius:12px;padding:0 10px;font-family:'Baloo 2',sans-serif;font-weight:800}
+.pop.cry{color:#fff;font-size:19px;background:var(--ink);-webkit-text-stroke:0;border-radius:12px;padding:0 10px;font-family:'Nunito',sans-serif;font-weight:800}
 .screen{position:fixed;inset:0}
 .card{background:var(--paper);border:3px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:16px}
-.logo{font-family:'Dela Gothic One','Arial Black',sans-serif;font-weight:400;line-height:.9;margin:0;color:var(--gold);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 5px 0 var(--ink)}
+.logo{font-family:'Dela Gothic One','Arial Black',sans-serif;font-weight:400;line-height:.9;margin:0;color:var(--gold);-webkit-text-stroke:.15em var(--ink);paint-order:stroke fill;text-shadow:.05em .07em 0 var(--ink)}
+.logo .lk{color:var(--lake)}.logo .lu{color:var(--gold)}
 .logo small{display:block;font-size:.42em;color:var(--lake);letter-spacing:.06em;margin-top:.32em}
 #load{display:grid;place-items:center;align-content:center;background:linear-gradient(#5fc6f2,#dff5ff);text-align:center;gap:18px;padding:24px}
 #load .logo{font-size:clamp(56px,12vw,112px)}
@@ -83,16 +84,16 @@ input:focus-visible,button:focus-visible{box-shadow:0 0 0 4px var(--gold)}
 #code{width:96px;flex:none;text-transform:uppercase;text-align:center;letter-spacing:4px}
 .status{font-size:13px;font-weight:700;opacity:.8;margin:0}
 #rooms{display:grid;gap:6px}
-.roomBtn{display:flex;justify-content:space-between;gap:8px;font:800 14px 'Baloo 2',sans-serif;color:var(--ink);background:var(--mist);border:2px solid var(--ink);border-radius:10px;padding:6px 10px;cursor:pointer;min-height:44px;align-items:center;text-align:left}
+.roomBtn{display:flex;justify-content:space-between;gap:8px;font:800 14px 'Nunito',sans-serif;color:var(--ink);background:var(--mist);border:2px solid var(--ink);border-radius:10px;padding:6px 10px;cursor:pointer;min-height:44px;align-items:center;text-align:left}
 .roomBtn b{font-family:'Dela Gothic One';font-weight:400;letter-spacing:2px}
 .slot{border:3px solid var(--ink);border-radius:14px;padding:10px;display:grid;gap:8px;position:relative;background:#fff}
 .slotHead{display:flex;gap:8px;align-items:center}
 .slotHead .dot{width:22px;height:22px;border-radius:50%;border:3px solid var(--ink);flex:none}
 .slotHead input{flex:1}
-.ctrlBtn{font:800 12px 'Baloo 2',sans-serif;border:2px solid var(--ink);border-radius:9px;background:var(--mist);padding:2px 8px;cursor:pointer;min-height:36px;color:var(--ink);white-space:nowrap}
-.xBtn{width:36px;height:36px;border-radius:9px;border:2px solid var(--ink);background:#fff;font:800 18px 'Baloo 2';cursor:pointer;color:var(--ink);flex:none}
+.ctrlBtn{font:800 12px 'Nunito',sans-serif;border:2px solid var(--ink);border-radius:9px;background:var(--mist);padding:2px 8px;cursor:pointer;min-height:36px;color:var(--ink);white-space:nowrap}
+.xBtn{width:36px;height:36px;border-radius:9px;border:2px solid var(--ink);background:#fff;font:800 18px 'Nunito';cursor:pointer;color:var(--ink);flex:none}
 .crs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.cr{font:800 13px/1.1 'Baloo 2',sans-serif;border:2px solid var(--ink);border-radius:10px;background:#fff;min-height:44px;cursor:pointer;color:var(--ink);padding:4px 4px 4px 10px;text-align:left;position:relative;overflow:hidden}
+.cr{font:800 13px/1.1 'Nunito',sans-serif;border:2px solid var(--ink);border-radius:10px;background:#fff;min-height:44px;cursor:pointer;color:var(--ink);padding:4px 4px 4px 10px;text-align:left;position:relative;overflow:hidden}
 .cr::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--t)}
 .cr i{display:block;font-style:normal;font-size:11px;font-weight:700;opacity:.75}
 .cr.on{background:var(--gold)}
@@ -106,12 +107,12 @@ input:focus-visible,button:focus-visible{box-shadow:0 0 0 4px var(--gold)}
 .pips5 i{width:16px;height:8px;border-radius:3px;border:1.5px solid var(--ink);background:#fff}
 .pips5 i.on{background:var(--t)}
 .fNote{font-size:11.5px!important;opacity:.7}
-.fSp{border-top:2px dashed rgba(23,33,58,.25);padding-top:6px;display:grid;gap:3px}
+.fSp{border-top:2px dashed rgba(17,21,22,.25);padding-top:6px;display:grid;gap:3px}
 .fSp b{font-size:14px}
 .fTip{font-style:italic;opacity:.85}
-.badge{display:inline-block;font:800 11px 'Baloo 2';color:#fff;background:var(--t);border:2px solid var(--ink);border-radius:999px;padding:0 7px;margin-right:4px;text-shadow:0 1px 0 rgba(0,0,0,.35)}
+.badge{display:inline-block;font:800 11px 'Nunito';color:#fff;background:var(--t);border:2px solid var(--ink);border-radius:999px;padding:0 7px;margin-right:4px;text-shadow:0 1px 0 rgba(0,0,0,.35)}
 .var{display:flex;gap:6px}
-.var button{flex:1;font:800 13px 'Baloo 2';border:2px solid var(--ink);border-radius:9px;background:#fff;min-height:36px;cursor:pointer;color:var(--ink)}
+.var button{flex:1;font:800 13px 'Nunito';border:2px solid var(--ink);border-radius:9px;background:#fff;min-height:36px;cursor:pointer;color:var(--ink)}
 .var button.on{background:var(--lake);color:#fff}
 .links{display:flex;flex-wrap:wrap;gap:6px}
 .legalLine{font-size:11.5px;font-weight:700;opacity:.7;margin:0;line-height:1.35}
@@ -120,7 +121,7 @@ input:focus-visible,button:focus-visible{box-shadow:0 0 0 4px var(--gold)}
 #hud .card,#hud button{pointer-events:auto}
 #top{position:absolute;top:12px;left:50%;transform:translateX(-50%);text-align:center}
 #roundLbl{display:inline-block;background:#fff;border:3px solid var(--ink);border-radius:999px;padding:2px 14px;font-weight:800;font-size:14px;box-shadow:0 3px 0 var(--ink);white-space:nowrap}
-#timer{font:400 34px 'Dela Gothic One',sans-serif;color:#fff;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 4px 0 var(--ink);line-height:1.15}
+#timer{font:400 34px 'Dela Gothic One',sans-serif;color:#fff;-webkit-text-stroke:.16em var(--ink);paint-order:stroke fill;text-shadow:.05em .08em 0 var(--ink);line-height:1.15}
 #timer.sd{color:var(--coral)}
 #roster{position:absolute;top:12px;left:12px;display:grid;gap:4px}
 .rrow{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.95);border:2px solid var(--ink);border-radius:999px;padding:2px 10px 2px 3px;font-weight:800;font-size:13px;width:max-content;max-width:44vw}
@@ -130,9 +131,9 @@ input:focus-visible,button:focus-visible{box-shadow:0 0 0 4px var(--gold)}
 .rrow.out{opacity:.5}.rrow.out .nm{text-decoration:line-through}
 .rrow.me{background:var(--gold)}
 #feed{position:absolute;top:64px;right:12px;display:grid;gap:5px;justify-items:end;max-width:min(380px,46vw)}
-.fitem{background:rgba(23,33,58,.9);color:#fff;font-weight:700;font-size:14px;padding:3px 12px;border-radius:999px;animation:pop .25s ease-out}
+.fitem{background:rgba(17,21,22,.9);color:#fff;font-weight:700;font-size:14px;padding:3px 12px;border-radius:999px;animation:pop .25s ease-out}
 @keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
-#banner{position:absolute;top:32%;left:50%;transform:translate(-50%,-50%);font:400 clamp(38px,7vw,84px)/1.02 'Dela Gothic One',sans-serif;color:#fff;-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 6px 0 var(--ink);text-align:center;width:min(94vw,1000px);text-wrap:balance;opacity:0;transition:opacity .2s}
+#banner{position:absolute;top:32%;left:50%;transform:translate(-50%,-50%);font:400 clamp(38px,7vw,84px)/1.02 'Dela Gothic One',sans-serif;color:#fff;-webkit-text-stroke:.13em var(--ink);paint-order:stroke fill;text-shadow:.04em .07em 0 var(--ink);text-align:center;width:min(94vw,1000px);text-wrap:balance;opacity:0;transition:opacity .2s}
 #banner.show{opacity:1;animation:bump .35s cubic-bezier(.3,1.6,.5,1)}
 #banner.go{color:var(--gold)}#banner.win{color:var(--coral)}
 @keyframes bump{from{transform:translate(-50%,-50%) scale(.4)}to{transform:translate(-50%,-50%) scale(1)}}
@@ -154,55 +155,84 @@ input:focus-visible,button:focus-visible{box-shadow:0 0 0 4px var(--gold)}
 @media (prefers-reduced-motion:reduce){.spRow.full .sp s{animation:none}}
 .sp s{display:block;height:100%;background:var(--lake);text-decoration:none}
 .meter.dz{background:#fff3c4}
-#hint{position:absolute;bottom:14px;left:12px;font-size:12.5px;font-weight:700;color:#fff;background:rgba(23,33,58,.75);padding:6px 10px;border-radius:12px;max-width:300px;line-height:1.5}
+#hint{position:absolute;bottom:14px;left:12px;font-size:12.5px;font-weight:700;color:#fff;background:rgba(17,21,22,.75);padding:6px 10px;border-radius:12px;max-width:300px;line-height:1.5}
 #lobby{position:absolute;right:16px;top:70px;width:min(330px,calc(100vw - 32px));max-height:calc(100vh - 160px);overflow:auto;display:grid;gap:8px}
 #lobby h3{font:400 18px 'Dela Gothic One',sans-serif;margin:0}
-#lobbyCode{font:400 42px/1 'Dela Gothic One',sans-serif;letter-spacing:6px;color:var(--coral);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill}
+#lobbyCode{font:400 42px/1 'Dela Gothic One',sans-serif;letter-spacing:6px;color:var(--coral);-webkit-text-stroke:.14em var(--ink);paint-order:stroke fill;text-shadow:.04em .06em 0 var(--ink)}
 #lobbyNote{font-size:13px;font-weight:700;opacity:.8;margin:0}
 #lobbyList{display:grid;gap:3px;font-weight:800;font-size:14px}
 #lobbyList div{display:flex;gap:6px;align-items:center}
 #lobbyList i{font-style:normal;font-size:11px;background:var(--mist);border:2px solid var(--ink);border-radius:6px;padding:0 5px}
 .maps{display:grid;gap:5px}
-.maps button{font:800 13px 'Baloo 2',sans-serif;border:2px solid var(--ink);border-radius:10px;background:#fff;min-height:40px;cursor:pointer;color:var(--ink);text-align:left;padding:4px 10px}
+.maps button{font:800 13px 'Nunito',sans-serif;border:2px solid var(--ink);border-radius:10px;background:#fff;min-height:40px;cursor:pointer;color:var(--ink);text-align:left;padding:4px 10px}
 .maps button.on{background:var(--gold)}
 #lobbyWait{font-weight:800;margin:0}
 .iconBtn{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:12px;border:3px solid var(--ink);background:#fff;font:400 18px 'Dela Gothic One',sans-serif;color:var(--ink);box-shadow:0 3px 0 var(--ink);cursor:pointer}
 #tags,#pops{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .ntag{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:2px;will-change:transform}
-.ntag b{font:800 13px 'Baloo 2',sans-serif;color:#fff;background:var(--c);border:2px solid var(--ink);border-radius:999px;padding:0 7px;white-space:nowrap;line-height:1.35}
-.ntag i{display:block;width:46px;height:6px;background:rgba(23,33,58,.55);border-radius:3px;overflow:hidden}
+.ntag b{font:800 13px 'Nunito',sans-serif;color:#fff;background:var(--c);border:2px solid var(--ink);border-radius:999px;padding:0 7px;white-space:nowrap;line-height:1.35}
+.ntag i{display:block;width:46px;height:6px;background:rgba(17,21,22,.55);border-radius:3px;overflow:hidden}
 .ntag i s{display:block;height:100%;background:#7dff8e;text-decoration:none}
 .ntag.low i s{background:var(--coral)}
-.pop{position:absolute;left:0;top:0;font:400 20px 'Dela Gothic One',sans-serif;color:#fff;-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill;white-space:nowrap;will-change:transform}
-.pop.hit{color:#fff;font-size:26px;-webkit-text-stroke:2px var(--ink)}
+.pop{position:absolute;left:0;top:0;font:400 20px 'Dela Gothic One',sans-serif;color:#fff;-webkit-text-stroke:.18em var(--ink);paint-order:stroke fill;white-space:nowrap;will-change:transform}
+.pop.hit{color:#fff;font-size:26px}
 .pop.good{color:var(--gold);font-size:22px}.pop.meh{color:#cfd6e6;font-size:16px}.pop.cap{color:var(--lake);font-size:26px}.pop.orb{color:#7ff3e8}.pop.dz{color:#ffe56a}
 #toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;font-weight:700;padding:8px 16px;border-radius:12px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
-.modal{display:grid;place-items:center;background:rgba(23,33,58,.5);padding:16px}
+.modal{display:grid;place-items:center;background:rgba(17,21,22,.5);padding:16px}
 .modal .card{width:min(640px,100%);max-height:calc(100vh - 32px);overflow:auto;display:grid;gap:10px;-webkit-user-select:text;user-select:text}
 .modal h2{font:400 26px 'Dela Gothic One',sans-serif;margin:0}
-.modal h3{font:800 17px 'Baloo 2',sans-serif;margin:6px 0 0}
+.modal h3{font:800 17px 'Nunito',sans-serif;margin:6px 0 0}
 .modal p,.modal li{font-size:15px;font-weight:500;margin:0}
 .modal ul{margin:0;padding-left:20px;display:grid;gap:4px}
 .keys{display:grid;grid-template-columns:repeat(3,auto);gap:4px 12px;font-size:14px;font-weight:700;align-items:center;overflow-x:auto}
 .keys .h{font-weight:800;opacity:.7;font-size:12px}
-kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid var(--ink);border-bottom-width:3px;border-radius:7px;padding:0 6px;white-space:nowrap}
+kbd{font:800 12px 'Nunito',sans-serif;background:var(--mist);border:2px solid var(--ink);border-bottom-width:3px;border-radius:7px;padding:0 6px;white-space:nowrap}
 .tchart{border-collapse:collapse;font-size:14px;font-weight:700;width:100%}
 .tchart td,.tchart th{border:2px solid var(--ink);padding:4px 6px;text-align:left;vertical-align:top}
 .tchart th{background:var(--mist);font-size:12px}
 #pause .card{width:min(360px,100%)}
 .opt{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:800}
 .seg{display:flex;gap:4px}
-.seg button{font:800 12px 'Baloo 2',sans-serif;border:2px solid var(--ink);border-radius:9px;background:#fff;min-height:36px;padding:0 8px;cursor:pointer;color:var(--ink)}
+.seg button{font:800 12px 'Nunito',sans-serif;border:2px solid var(--ink);border-radius:9px;background:#fff;min-height:36px;padding:0 8px;cursor:pointer;color:var(--ink)}
 .seg button.on{background:var(--lake);color:#fff}
 #lobby .opt{font-size:14px}
+/* estilo Cacosted (como CacosDex): pixel art cian y ámbar, contornos negros, esquinas rectas y sombras duras */
+.card,#card,#specChip,#specChip button,.slot,.ficha,.medal,.roomBtn,.cr,.ctrlBtn,.xBtn,.var button,.seg button,.maps button,input,.btn,.iconBtn,#roundLbl,#sub,.meter,.bar,.sp,.pips5 i,#toast,#hint,kbd,.badge,#card .tagc,#lobbyList i,.ready,#rotHint,#rotHint button,.fitem,.rrow,.ntag b,.ntag i,.pop.cry{border-radius:0}
+.card{box-shadow:6px 6px 0 var(--ink)}
+#card{background:#fff;box-shadow:5px 5px 0 var(--ink)}
+.btn{font-family:var(--px);font-weight:700;font-size:15px;box-shadow:3px 3px 0 var(--ink)}
+.btn:active{transform:translate(3px,3px);box-shadow:none}
+.btn.big{font-size:20px}.btn.sm{font-size:12.5px}
+.btn.coral{background:var(--gold);color:var(--ink)}
+.btn.gold{background:var(--lake);color:var(--ink)}
+.btn.lake,#specChip button{background:var(--blue);color:#fff}
+#btnReady.on{background:var(--leaf);color:var(--ink)}
+.roomBtn,.cr,.ctrlBtn,.xBtn,.var button,.seg button,.maps button,#specChip button{box-shadow:2px 2px 0 var(--ink)}
+.roomBtn:active,.cr:active,.ctrlBtn:active,.xBtn:active,.var button:active,.seg button:active,.maps button:active,#specChip button:active{transform:translate(2px,2px);box-shadow:none}
+.var button.on,.seg button.on{background:var(--lake);color:var(--ink)}
+.roomBtn b,.iconBtn{font-family:var(--px);font-weight:700}
+#specChip,#roundLbl,#sub,.meter,.iconBtn{box-shadow:3px 3px 0 var(--ink)}
+input{border-width:3px;background:#f0faff}
+input:focus-visible,button:focus-visible{box-shadow:none;outline:3px solid var(--blue);outline-offset:2px}
+.lbl{font-family:var(--px);font-weight:400;font-size:12px;text-transform:uppercase;opacity:1;color:#43575f}
+.tag,.status,.crInfo{color:#43575f;opacity:1}
+.modal h2,#lobby h3,#card h4,.fHead b{font-family:var(--px);font-weight:700}
+.modal h3{font-family:var(--px);font-weight:700;font-size:16px}
+#roundLbl,#card .tagc,.keys .h,#resTable th,#lobbyList i,.ready,kbd{font-family:var(--px);font-weight:400}
+.slot{background:#f0faff}
+.menuCard{--pad:16px}
+.legalLine{margin:auto calc(-1 * var(--pad)) calc(-1 * var(--pad));padding:16px var(--pad) 10px;opacity:1;color:#0d2410;border-top:3px solid var(--ink);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,var(--grass-dark) 8px 12px) top/100% 6px no-repeat,var(--grass-dark)}
+#load{background:repeating-linear-gradient(90deg,var(--grass) 0 8px,var(--grass-dark) 8px 12px) left bottom 64px/100% 8px no-repeat,linear-gradient(var(--grass-dark),var(--grass-dark)) bottom/100% 64px no-repeat,linear-gradient(180deg,#5fc8ff,#e4f6ff 75%)}
+.modal{background:rgba(17,21,22,.55)}
+#tJump{color:var(--ink)}
 /* táctil */
 #touch{position:fixed;inset:0;pointer-events:none}
 /* táctil: palanca a la izquierda (con Correr y Burla encima) y botones a la derecha; respetan el notch */
 #touch{--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px)}
-#stick{position:absolute;left:calc(18px + var(--sl));bottom:calc(18px + var(--sb));width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.3);border:3px solid rgba(23,33,58,.6);pointer-events:auto;touch-action:none}
+#stick{position:absolute;left:calc(18px + var(--sl));bottom:calc(18px + var(--sb));width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.3);border:3px solid rgba(17,21,22,.6);pointer-events:auto;touch-action:none}
 #knob{position:absolute;left:38px;top:38px;width:48px;height:48px;border-radius:50%;background:#fff;border:3px solid var(--ink)}
-.tb{position:absolute;width:64px;height:64px;border-radius:50%;border:3px solid var(--ink);font:800 13px 'Baloo 2',sans-serif;color:var(--ink);pointer-events:auto;touch-action:none;box-shadow:0 4px 0 var(--ink);-webkit-user-select:none;user-select:none}
+.tb{position:absolute;width:64px;height:64px;border-radius:50%;border:3px solid var(--ink);font:800 13px 'Nunito',sans-serif;color:var(--ink);pointer-events:auto;touch-action:none;box-shadow:0 4px 0 var(--ink);-webkit-user-select:none;user-select:none}
 #tGrab{right:calc(16px + var(--sr));bottom:calc(16px + var(--sb));background:var(--gold)}
 #tJump{right:calc(88px + var(--sr));bottom:calc(20px + var(--sb));background:var(--lake);color:#fff}
 #tPunch{right:calc(16px + var(--sr));bottom:calc(90px + var(--sb));background:var(--coral);color:#fff}
@@ -214,8 +244,8 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 .iconBtn.fullBtn{right:calc(64px + env(safe-area-inset-right,0px));font-size:20px}
 #roster{left:calc(12px + env(safe-area-inset-left,0px))}
 #rotHint{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;align-items:center;gap:8px;background:var(--ink);color:#fff;font-weight:800;font-size:13px;padding:6px 6px 6px 14px;border-radius:999px;white-space:nowrap;z-index:5}
-#rotHint button{font:800 13px 'Baloo 2',sans-serif;border:0;border-radius:999px;background:#fff;color:var(--ink);min-width:30px;min-height:30px;cursor:pointer}
-#glLost{display:grid;place-items:center;text-align:center;background:rgba(23,33,58,.85);color:#fff;font-weight:800;padding:24px;z-index:50}
+#rotHint button{font:800 13px 'Nunito',sans-serif;border:0;border-radius:999px;background:#fff;color:var(--ink);min-width:30px;min-height:30px;cursor:pointer}
+#glLost{display:grid;place-items:center;text-align:center;background:rgba(17,21,22,.85);color:#fff;font-weight:800;padding:24px;z-index:50}
 /* barra de la sala plegada: solo el título, el código y el botón principal */
 .lobbyBar{display:flex;align-items:center;gap:8px}
 .lobbyBar h3{flex:1}
@@ -224,7 +254,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 #lobby.min>*:not(.lobbyBar):not(#lobbyCode){display:none!important}
 #lobby.min #lobbyCode{font-size:26px;letter-spacing:4px}
 @media (max-width:760px){
-  .menuCard{top:auto;bottom:10px;max-height:66vh;padding:12px}
+  .menuCard{top:auto;bottom:10px;max-height:66vh;padding:12px;--pad:12px}
   .menuCard .logo{font-size:34px}
   #hint{display:none}
   #lobby{top:calc(60px + env(safe-area-inset-top,0px));left:16px;right:16px;width:auto;max-height:calc(100vh - 290px)}
@@ -240,7 +270,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 @media (max-width:480px){#roundLbl{display:none}}
 /* móviles y pantallas bajas: carteles más pequeños y avisos arriba para no tapar los controles */
 @media (max-width:760px),(max-height:500px){
-  #banner{font-size:clamp(26px,8vmin,46px);-webkit-text-stroke:2px var(--ink);text-shadow:0 4px 0 var(--ink)}
+  #banner{font-size:clamp(26px,8vmin,46px)}
   #sub{font-size:13px;top:calc(32% + 30px)}
   #card{bottom:auto;top:calc(58px + env(safe-area-inset-top,0px));padding:8px 12px;gap:2px 10px}
   #card h4{font-size:18px}
@@ -271,14 +301,14 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 <div id="pops"></div>
 
 <div id="load" class="screen">
-  <h1 class="logo">Pokelucha</h1>
+  <h1 class="logo"><span class="lk">Poke</span><span class="lu">lucha</span></h1>
   <p id="loadMsg">Inflando criaturas…</p>
   <p id="loadNote">Fangame gratuito y no oficial. No está afiliado a Nintendo, Game Freak, Creatures Inc. ni The Pokémon Company.</p>
 </div>
 
 <div id="menu" class="screen hidden">
   <div class="card menuCard">
-    <h1 class="logo">Pokelucha</h1>
+    <h1 class="logo"><span class="lk">Poke</span><span class="lu">lucha</span></h1>
     <p class="tag">Criaturas elementales a puñetazo limpio. Márealas, agárralas y tíralas al agua.</p>
     <div>
       <span class="lbl">Jugadores en este dispositivo</span>
@@ -426,7 +456,7 @@ kbd{font:800 12px 'Baloo 2',sans-serif;background:var(--mist);border:2px solid v
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <!-- Versión de los archivos: cámbiala en cada publicación para que nadie mezcle archivos viejos en caché -->
-<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261211b","./js/game.js":"./js/game.js?v=20261211b","./js/data.js":"./js/data.js?v=20261211b","./js/models.js":"./js/models.js?v=20261211b","./js/net.js":"./js/net.js?v=20261211b","./js/input.js":"./js/input.js?v=20261211b","./js/audio.js":"./js/audio.js?v=20261211b","./js/pixel.js":"./js/pixel.js?v=20261211b","./js/plush.js":"./js/plush.js?v=20261211b","./js/estilo.js":"./js/estilo.js?v=20261211b","./js/vfx.js":"./js/vfx.js?v=20261211b"}}</script>
-<script type="module" src="js/main.js?v=20261211b"></script>
+<script type="importmap">{"imports":{"./js/main.js":"./js/main.js?v=20261211c","./js/game.js":"./js/game.js?v=20261211c","./js/data.js":"./js/data.js?v=20261211c","./js/models.js":"./js/models.js?v=20261211c","./js/net.js":"./js/net.js?v=20261211c","./js/input.js":"./js/input.js?v=20261211c","./js/audio.js":"./js/audio.js?v=20261211c","./js/pixel.js":"./js/pixel.js?v=20261211c","./js/plush.js":"./js/plush.js?v=20261211c","./js/estilo.js":"./js/estilo.js?v=20261211c","./js/vfx.js":"./js/vfx.js?v=20261211c"}}</script>
+<script type="module" src="js/main.js?v=20261211c"></script>
 </body>
 </html>
